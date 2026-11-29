@@ -266,6 +266,7 @@ function initCrawler() {
     let videoAuthor = '';
     let videoDate = '';
     let videoDescription = '';
+    let snapshotDate = new Date();
     let count = 0;
     let seenIds = new Set();
     let apiKey = '';
@@ -1099,8 +1100,9 @@ function initCrawler() {
         addLog('开始生成CSV文件...');
 
         try {
-            const headers = ['类型', '评论ID', '父级ID', '作者', '内容', '时间', '点赞数'];
+            const headers = ['类型', '评论ID', '父级ID', '作者', '内容', '时间', '点赞数', '快照时间'];
             const BOM = '\uFEFF';
+            const snapshotStamp = formatDateTime(snapshotDate);
             let csvContent = BOM + headers.join(',') + '\n';
 
             comments.forEach((comment) => {
@@ -1111,7 +1113,8 @@ function initCrawler() {
                     `"${(comment.author || '').replace(/"/g, '""')}"`,
                     `"${(comment.content || '').replace(/"/g, '""')}"`,
                     comment.ctime || '',
-                    comment.likes || 0
+                    comment.likes || 0,
+                    snapshotStamp
                 ];
                 csvContent += row.join(',') + '\n';
             });
@@ -1189,6 +1192,7 @@ function initCrawler() {
             const metaLine = [
                 videoAuthor ? `Channel: ${htmlEscape(videoAuthor)}` : '',
                 videoDate ? `Published: ${htmlEscape(formatPublishedDate(videoDate))}` : '',
+                `Snapshot: ${htmlEscape(formatDateTime(snapshotDate))}`,
                 `<a href='https://www.youtube.com/watch?v=${htmlEscape(videoId)}'>Original video</a>`,
                 `Total comments+replies: ${comments.length}`
             ].filter(Boolean).join(' &middot; ');
@@ -1269,6 +1273,7 @@ function initCrawler() {
         crawledCount.textContent = '0';
         comments = [];
         count = 0;
+        snapshotDate = new Date();
         seenIds = new Set();
         apiKey = '';
         innertubeContext = null;
@@ -1281,7 +1286,7 @@ function initCrawler() {
         pauseBtn.textContent = '暂停';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.3');
+        addLog('YouTube 评论下载器 v1.4');
         addLog('开始读取视频信息...');
 
         try {
