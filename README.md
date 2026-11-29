@@ -54,7 +54,7 @@ The panel stays collapsed by default and only occupies a 48x48 px circle, so wat
 | likes | Like text as shown by YouTube |
 | snapshot time | When this crawl started |
 
-**HTML:** video title, channel name, exact video publish date/time, snapshot time, video description, link to the original video, total count, and every top-level comment with replies nested as blockquotes. Replies whose parent is missing are still exported in a fallback block. The black-and-white switch renders a monochrome report; every report also includes `@media print` rules and a Print button. All user-supplied text is HTML-escaped.
+**HTML:** video title, channel name, exact video publish date/time, snapshot time, video description, link to the original video, total count, and every top-level comment with replies nested as blockquotes. Replies whose parent is missing are still exported in a fallback block. The black-and-white switch only changes the printed output; the on-screen report keeps its normal colored reading style. Every report includes `@media print` rules and a Print button. All user-supplied text is HTML-escaped.
 
 Downloaded filenames include the video title, video ID and date, plus a localized comments label, and are sanitized for the filesystem.
 

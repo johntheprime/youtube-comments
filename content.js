@@ -1160,32 +1160,25 @@ function initCrawler() {
             const parts = [];
             parts.push(`<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>${htmlEscape(title || 'Comments')}</title>`);
             parts.push('<style>');
-            if (printFriendly) {
-                parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#fff;color:#000}");
-                parts.push('h1{font-size:22px;margin-bottom:4px;color:#000}');
-                parts.push('.meta{color:#000;font-size:13px;margin-bottom:16px}');
-                parts.push('.description{background:#fff;border:1px solid #000;border-radius:0;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#000}');
-                parts.push('.comment{background:#fff;border:1px solid #000;border-radius:0;padding:14px 16px;margin:12px 0;box-shadow:none;break-inside:avoid;page-break-inside:avoid}');
-                parts.push('.author{font-weight:700;color:#000}');
-                parts.push('.time,.likes{color:#000;font-size:12px;margin-left:8px}');
-                parts.push('.content{margin:8px 0;white-space:pre-wrap;line-height:1.6}');
-                parts.push('blockquote{background:#fff;border-left:2px solid #000;margin:8px 0;padding:8px 12px;border-radius:0}');
-                parts.push('blockquote .author{color:#000}');
-            } else {
-                parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
-                parts.push('h1{font-size:22px;margin-bottom:4px}');
-                parts.push('.meta{color:#57606a;font-size:13px;margin-bottom:24px}');
-                parts.push('.description{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#24292f}');
-                parts.push('.comment{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}');
-                parts.push('.author{font-weight:600;color:#0969da}');
-                parts.push('.time{color:#57606a;font-size:12px;margin-left:8px}');
-                parts.push('.likes{color:#57606a;font-size:12px;margin-left:8px}');
-                parts.push('.content{margin:8px 0;white-space:pre-wrap;line-height:1.6}');
-                parts.push('blockquote{background:#f6f8fa;border-left:3px solid #d0d7de;margin:8px 0;padding:8px 12px;border-radius:4px}');
-                parts.push('blockquote .author{color:#8250df}');
-            }
+            // 屏幕阅读始终使用原本的彩色样式；黑白只作用于打印输出
+            parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
+            parts.push('h1{font-size:22px;margin-bottom:4px}');
+            parts.push('.meta{color:#57606a;font-size:13px;margin-bottom:24px}');
+            parts.push('.description{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#24292f}');
+            parts.push('.comment{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}');
+            parts.push('.author{font-weight:600;color:#0969da}');
+            parts.push('.time{color:#57606a;font-size:12px;margin-left:8px}');
+            parts.push('.likes{color:#57606a;font-size:12px;margin-left:8px}');
+            parts.push('.content{margin:8px 0;white-space:pre-wrap;line-height:1.6}');
+            parts.push('blockquote{background:#f6f8fa;border-left:3px solid #d0d7de;margin:8px 0;padding:8px 12px;border-radius:4px}');
+            parts.push('blockquote .author{color:#8250df}');
             parts.push('.print-btn{position:fixed;top:16px;right:16px;padding:8px 14px;border:1px solid #d0d7de;border-radius:6px;background:#fff;color:#24292f;cursor:pointer;font-size:13px}');
-            parts.push('@media print{body{background:#fff;color:#000;max-width:none;padding:0}.print-btn{display:none}.description,.comment{box-shadow:none;border-color:#000;break-inside:avoid;page-break-inside:avoid}blockquote{background:#fff;border-left:2px solid #000}.author,.time,.likes,.meta{color:#000}a{color:#000;text-decoration:none}@page{margin:16mm}}');
+            if (printFriendly) {
+                // 仅打印时切换为黑白，避免影响网页阅读体验
+                parts.push('@media print{body{background:#fff;color:#000;max-width:none;padding:0}.print-btn{display:none}.description,.comment{box-shadow:none;border-color:#000;break-inside:avoid;page-break-inside:avoid}blockquote{background:#fff;border-left:2px solid #000}.author,.time,.likes,.meta,.description{color:#000}a{color:#000;text-decoration:none}@page{margin:16mm}}');
+            } else {
+                parts.push('@media print{body{background:#fff;color:#24292f;max-width:none;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.print-btn{display:none}.description,.comment{break-inside:avoid;page-break-inside:avoid}@page{margin:16mm}}');
+            }
             parts.push('</style></head><body>');
             parts.push("<button class='print-btn' onclick='window.print()'>打印 / Print</button>");
             parts.push(`<h1>${htmlEscape(title)}</h1>`);
@@ -1286,7 +1279,7 @@ function initCrawler() {
         pauseBtn.textContent = '暂停';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.4');
+        addLog('YouTube 评论下载器 v1.4.1');
         addLog('开始读取视频信息...');
 
         try {

@@ -73,7 +73,7 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 - All user-supplied text is HTML-escaped.
 - A floating Print button calls `window.print()` and is hidden while printing.
 - Always includes `@media print` rules: white background, black text, no shadows, `break-inside: avoid` for cards, and `@page` margins.
-- Optional black-and-white mode removes all colors for clean monochrome printing.
+- Optional black-and-white mode applies only in print, so the on-screen reading style stays unchanged and colored.
 
 ### 3.3 Filenames
 
