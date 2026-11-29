@@ -25,7 +25,14 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
   - Entity lookups by `entityKey`, `payload.key`, `commentId`, and URL-decoded variants.
 - Follow continuation tokens found in `continuationEndpoint`, `button.buttonRenderer.command`, legacy `continuations`, and `continuationContents`.
 
-### 2.3 Nested replies
+### 2.3 Total count and complete ordering
+
+- Parse the page-reported total from `commentsHeaderRenderer.countText` or `commentsEntryPointHeaderRenderer.commentCount` (supports `1,234`, `1.2K`, and ten-thousand/hundred-million suffixes).
+- Show progress as downloaded / reported total in the panel.
+- Read the sort menu (`sortMenu.sortFilterSubMenuRenderer.subMenuItems`) and automatically continue with the "Newest first" token, because "Top comments" ordering may omit comments.
+- Log a warning when the exported count is lower than the reported total, naming possible causes.
+
+### 2.4 Nested replies
 
 - Expand replies for every top-level comment when "include replies" is enabled.
 - Recurse through reply-level `commentThreadRenderer` items so replies to replies are downloaded at any practical depth.
@@ -34,20 +41,20 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 - Render the resulting parent/child hierarchy in HTML with nested blockquotes.
 - Replies whose parent is missing are still exported in a fallback block instead of being dropped.
 
-### 2.4 Author, content and time
+### 2.5 Author, content and time
 
 - Author display name, comment text and like text are taken from the joined entity payload with inline fallbacks.
 - Comment time is converted from YouTube's relative text (for example "2 days ago" or the Chinese equivalent) into `YYYY-MM-DD HH:mm:ss` using the crawl time as reference.
 - Comment timestamps are therefore approximate: YouTube's public comment API does not expose absolute comment timestamps.
 - Video publish time is exact and comes from `publishDate` in `ytInitialPlayerResponse`.
 
-### 2.5 Video metadata and description
+### 2.6 Video metadata and description
 
 - Export the video title, channel name, exact publish date/time and video description.
 - Description is taken from `videoDetails.shortDescription`, falling back to `attributedDescription` or the legacy description renderer.
 - The HTML report shows the description directly below the title.
 
-### 2.6 Snapshot timestamp
+### 2.7 Snapshot timestamp
 
 - Record the moment the crawl starts.
 - Include it in the CSV as a dedicated snapshot-time column on every row.

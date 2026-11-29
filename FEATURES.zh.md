@@ -25,7 +25,14 @@
   - 通过 `entityKey`、`payload.key`、`commentId` 以及 URL 解码后的形式进行实体关联。
 - 支持多种续页 token 位置：`continuationEndpoint`、`button.buttonRenderer.command`、旧的 `continuations` 以及 `continuationContents`。
 
-### 2.3 多层回复
+### 2.3 总数与完整排序
+
+- 从 `commentsHeaderRenderer.countText` 或 `commentsEntryPointHeaderRenderer.commentCount` 解析页面显示的评论总数（支持 `1,234`、`1.2K` 与万/亿后缀）。
+- 面板中显示“已下载 / 页面总数”的进度。
+- 读取排序菜单（`sortMenu.sortFilterSubMenuRenderer.subMenuItems`），自动切换到“最新优先”的 token，因为“热门评论”排序可能遗漏评论。
+- 实际导出数量少于页面总数时输出警告并说明可能原因。
+
+### 2.4 多层回复
 
 - 开启“包含回复”时，会展开每条一级评论的回复。
 - 对回复层中的 `commentThreadRenderer` 递归展开，支持实际可达到的任意层级回复。
@@ -34,20 +41,20 @@
 - HTML 中使用嵌套 blockquote 呈现父子层级。
 - 父评论缺失的回复也会在兜底区块中导出，避免丢数据。
 
-### 2.4 作者、内容与时间
+### 2.5 作者、内容与时间
 
 - 作者名、评论正文和点赞文本优先取自实体数据，并提供内联字段兜底。
 - 评论时间由 YouTube 的相对文本（如 `2 days ago` 或中文“2天前”）按抓取时刻换算为 `YYYY-MM-DD HH:mm:ss`。
 - 因此评论时间是近似值：YouTube 公开评论接口不提供精确的绝对时间。
 - 视频发布时间是精确值，来自 `ytInitialPlayerResponse` 的 `publishDate`。
 
-### 2.5 视频信息与简介
+### 2.6 视频信息与简介
 
 - 导出视频标题、频道名、精确发布时间和视频简介。
 - 简介优先使用 `videoDetails.shortDescription`，兜底使用 `attributedDescription` 或旧版 description 结构。
 - HTML 报告中简介显示在标题正下方。
 
-### 2.6 快照时间
+### 2.7 快照时间
 
 - 记录开始抓取的时间。
 - CSV 每一行都包含专门的“快照时间”列。

@@ -5,6 +5,8 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 ## Features
 
 - Detects the video ID from the current `https://www.youtube.com/watch?v=<id>` URL and re-checks it on every run.
+- Reads the page-reported total comment count and shows download progress against it.
+- Automatically switches to the "Newest first" sort because YouTube's "Top comments" ordering may omit comments.
 - Crawls top-level comments plus reply threads, including replies to replies at arbitrary practical depth.
 - Supports both the legacy `commentRenderer` schema and the current ViewModel plus `commentEntityPayload` schema.
 - Exports the video channel, exact publish date/time and video description into the HTML header.
@@ -32,7 +34,7 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 
 1. Navigate to a video, for example `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
 2. Click the red floating button to expand the panel.
-3. Optionally toggle replies, black-and-white output, and choose a sort order.
+3. Optionally toggle replies, black-and-white printing, and choose an export sort order. The crawl itself uses "Newest first" to maximize completeness.
 4. Click the start button.
 5. Optionally use pause or continue while it runs.
 6. Once finished, stopped, or failed, the CSV and HTML files are downloaded automatically. Open the HTML and click the Print button to print.
@@ -72,7 +74,7 @@ Downloaded filenames include the video title, video ID and date, plus a localize
 ## How it works
 
 1. The content script fetches the current watch page HTML and extracts `ytInitialData`, `ytInitialPlayerResponse`, `INNERTUBE_API_KEY` and `INNERTUBE_CONTEXT`.
-2. It locates the `comment-item-section` continuation token in `ytInitialData`.
+2. It locates the `comment-item-section` continuation token in `ytInitialData`, then reads the comment header for the reported total and the sort menu, and continues with the "Newest first" token.
 3. It posts each continuation token to `https://www.youtube.com/youtubei/v1/next` and collects `commentThreadRenderer` items plus the next-page token.
 4. YouTube splits modern comment responses in two: the thread item carries a `commentViewModel.commentViewModel` reference (`commentId` / `commentKey`), while the real text, author, time and likes live in `frameworkUpdates.entityBatchUpdate.mutations` (`payload.commentEntityPayload`). The extension joins them by `commentKey` / `commentId`.
 5. Reply threads are expanded through their own continuation tokens, recursing into nested `commentThreadRenderer` items when present.

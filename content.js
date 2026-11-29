@@ -268,6 +268,7 @@ function initCrawler() {
     let videoDescription = '';
     let snapshotDate = new Date();
     let count = 0;
+    let totalExpected = 0;
     let seenIds = new Set();
     let apiKey = '';
     let innertubeContext = null;
@@ -730,6 +731,93 @@ function initCrawler() {
         return { items, next };
     }
 
+    // 解析 "1,234 Comments" / "1.2K comments" / "1.2万条评论" 之类的总数文本
+    function parseCountText(text) {
+        if (!text) return 0;
+        const s = String(text).replace(/,/g, '').replace(/\s+/g, ' ').trim();
+        if (/^no\b/i.test(s) || /没有|無|なし/.test(s)) return 0;
+        const m = s.match(/([\d.]+)\s*([KkMmBb万萬亿億]?)/);
+        if (!m) return 0;
+        let value = parseFloat(m[1]);
+        if (isNaN(value)) return 0;
+        const unit = m[2];
+        if (unit === 'K' || unit === 'k') value *= 1e3;
+        else if (unit === 'M' || unit === 'm') value *= 1e6;
+        else if (unit === 'B' || unit === 'b') value *= 1e9;
+        else if (unit === '万' || unit === '萬') value *= 1e4;
+        else if (unit === '亿' || unit === '億') value *= 1e8;
+        return Math.round(value);
+    }
+
+    function sortTokenOf(item) {
+        if (!item) return '';
+        for (const ep of [item.serviceEndpoint, item.navigationEndpoint, item.continuationEndpoint]) {
+            if (!ep) continue;
+            if (ep.continuationCommand && ep.continuationCommand.token) {
+                return ep.continuationCommand.token;
+            }
+            if (ep.command && ep.command.continuationCommand && ep.command.continuationCommand.token) {
+                return ep.command.continuationCommand.token;
+            }
+        }
+        return findContinuationTokenDeep(item);
+    }
+
+    // 从第一页响应中读取评论区总数与排序菜单（最新优先通常能拿到更完整的评论）
+    function extractCommentsMeta(items, resp) {
+        const meta = { total: 0, totalText: '', sortItems: [] };
+
+        function readHeader(header) {
+            if (!header) return;
+            const countText = deepText(header.countText) || deepText(header.commentsCount);
+            if (countText && !meta.total) {
+                meta.totalText = countText;
+                meta.total = parseCountText(countText);
+            }
+            const subs = header.sortMenu &&
+                header.sortMenu.sortFilterSubMenuRenderer &&
+                header.sortMenu.sortFilterSubMenuRenderer.subMenuItems;
+            if (Array.isArray(subs) && subs.length) {
+                meta.sortItems = subs.map(s => ({
+                    title: deepText(s && s.title),
+                    token: sortTokenOf(s)
+                }));
+            }
+        }
+
+        for (const item of items || []) {
+            if (!item) continue;
+            readHeader(item.commentsHeaderRenderer);
+            const entry = item.commentsEntryPointHeaderRenderer;
+            if (entry && !meta.total) {
+                const countText = deepText(entry.commentCount) || deepText(entry.countText);
+                if (countText) {
+                    meta.totalText = countText;
+                    meta.total = parseCountText(countText);
+                }
+            }
+        }
+
+        // 兼容旧的 continuationContents 结构：头部在 section.header 中
+        const cont = resp && resp.continuationContents;
+        if (cont) {
+            const section = cont.itemSectionContinuation || cont.commentSectionContinuation ||
+                cont.commentRepliesContinuation;
+            if (section && section.header) {
+                readHeader(section.header.commentsHeaderRenderer || section.header);
+            }
+        }
+        return meta;
+    }
+
+    // 优先选择“最新优先”，无法识别时退回第二个排序项（YouTube 通常为 newest）
+    function pickNewestSortToken(sortItems) {
+        if (!Array.isArray(sortItems) || sortItems.length === 0) return '';
+        let item = sortItems.find(s => s && /newest|最新/i.test(s.title));
+        if (!item && sortItems.length > 1) item = sortItems[1];
+        return item && item.token ? item.token : '';
+    }
+
     // 统一 commentRenderer / commentViewModel 的字段
     function normalizeComment(node, fallbackId) {
         if (!node) return null;
@@ -814,8 +902,12 @@ function initCrawler() {
             likes: node.likes || '0'
         });
         count++;
-        crawledCount.textContent = count;
+        updateCountDisplay();
         return finalId;
+    }
+
+    function updateCountDisplay() {
+        crawledCount.textContent = totalExpected ? `${count} / ${totalExpected}` : String(count);
     }
 
     // 每 100 条随机休息，每 1000 条休息 30 秒（均可被暂停/停止打断）
@@ -903,6 +995,9 @@ function initCrawler() {
     async function crawl(firstToken) {
         let token = firstToken;
         const usedTokens = new Set();
+        let isFirstResponse = true;
+        let reportedTotal = 0;
+
         while (token && !stopRequested) {
             if (usedTokens.has(token)) break;
             usedTokens.add(token);
@@ -917,6 +1012,24 @@ function initCrawler() {
 
             const entities = buildEntityMap(resp);
             const page = splitItems(resp);
+
+            if (isFirstResponse) {
+                isFirstResponse = false;
+                const meta = extractCommentsMeta(page.items, resp);
+                if (meta.total) {
+                    reportedTotal = meta.total;
+                    totalExpected = meta.total;
+                    addLog(`页面显示评论总数约 ${meta.total} 条（含回复）`);
+                    updateCountDisplay();
+                }
+                const newestToken = pickNewestSortToken(meta.sortItems);
+                if (newestToken && newestToken !== token) {
+                    addLog('切换到“最新优先”排序，以获取更完整的评论...');
+                    token = newestToken;
+                    continue;
+                }
+            }
+
             if (page.items.length === 0) {
                 addLog('本页没有返回任何评论数据', 'warning');
                 break;
@@ -961,9 +1074,13 @@ function initCrawler() {
 
             token = page.next;
             if (token) {
-                addLog(`已下载 ${count} 条，继续下一页...`);
+                addLog(`已下载 ${count} 条${reportedTotal ? ` / 约 ${reportedTotal}` : ''}，继续下一页...`);
                 await pauseAwareSleep(600);
             }
+        }
+
+        if (reportedTotal && count < reportedTotal) {
+            addLog(`注意: 页面显示约 ${reportedTotal} 条，实际导出 ${count} 条；差额可能来自接口分页上限、已删除评论或未展开的回复`, 'warning');
         }
     }
 
@@ -1187,7 +1304,7 @@ function initCrawler() {
                 videoDate ? `Published: ${htmlEscape(formatPublishedDate(videoDate))}` : '',
                 `Snapshot: ${htmlEscape(formatDateTime(snapshotDate))}`,
                 `<a href='https://www.youtube.com/watch?v=${htmlEscape(videoId)}'>Original video</a>`,
-                `Total comments+replies: ${comments.length}`
+                `Total comments+replies: ${comments.length}${totalExpected ? ` (page reported ~${totalExpected})` : ''}`
             ].filter(Boolean).join(' &middot; ');
             parts.push(`<div class='meta'>${metaLine}</div>`);
             if (videoDescription) {
@@ -1266,6 +1383,7 @@ function initCrawler() {
         crawledCount.textContent = '0';
         comments = [];
         count = 0;
+        totalExpected = 0;
         snapshotDate = new Date();
         seenIds = new Set();
         apiKey = '';
@@ -1279,7 +1397,7 @@ function initCrawler() {
         pauseBtn.textContent = '暂停';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.4.1');
+        addLog('YouTube 评论下载器 v1.5');
         addLog('开始读取视频信息...');
 
         try {

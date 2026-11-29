@@ -5,6 +5,8 @@
 ## 功能特点
 
 - 从当前 `https://www.youtube.com/watch?v=<id>` 识别视频 ID，每次运行都会重新检查。
+- 读取页面显示的评论总数，并显示已下载进度。
+- 自动切换到“最新优先”排序，因为 YouTube 的“热门评论”排序可能遗漏部分评论。
 - 抓取一级评论及回复线程，并递归抓取“回复的回复”（实际可达到的任意层级）。
 - 同时兼容旧的 `commentRenderer` 结构与新的 ViewModel + `commentEntityPayload` 结构。
 - 在 HTML 头部导出视频频道、精确发布时间和视频简介。
@@ -32,7 +34,7 @@
 
 1. 打开视频页面，例如 `https://www.youtube.com/watch?v=dQw4w9WgXcQ`。
 2. 点击右下角红色浮动按钮展开面板。
-3. 根据需要选择是否包含回复、是否黑白打印，以及排序方式。
+3. 根据需要选择是否包含回复、是否黑白打印，以及导出排序方式。抓取本身固定使用“最新优先”以提高完整性。
 4. 点击开始按钮。
 5. 运行过程中可使用暂停/继续。
 6. 抓取完成、手动停止或出错后，CSV 与 HTML 会自动下载。打开 HTML 后点击打印按钮即可打印。
@@ -72,7 +74,7 @@
 ## 工作原理
 
 1. 内容脚本读取当前视频页 HTML，提取 `ytInitialData`、`ytInitialPlayerResponse`、`INNERTUBE_API_KEY` 和 `INNERTUBE_CONTEXT`。
-2. 在 `ytInitialData` 中定位 `comment-item-section` 的续页 token。
+2. 在 `ytInitialData` 中定位 `comment-item-section` 的续页 token，读取评论区头部显示的总数与排序菜单，并切换到“最新优先”的 token。
 3. 将续页 token POST 到 `https://www.youtube.com/youtubei/v1/next`，收集 `commentThreadRenderer` 条目与下一页 token。
 4. YouTube 现代评论响应分成两部分：线程条目只带 `commentViewModel.commentViewModel` 引用（`commentId` / `commentKey`），正文、作者、时间和点赞数位于 `frameworkUpdates.entityBatchUpdate.mutations`（`payload.commentEntityPayload`）。扩展通过 `commentKey` / `commentId` 进行关联。
 5. 回复线程通过各自的续页 token 展开，遇到嵌套的 `commentThreadRenderer` 时递归处理。
