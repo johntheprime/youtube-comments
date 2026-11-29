@@ -35,9 +35,9 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 1. Navigate to a video, for example `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
 2. Click the red floating button to expand the panel.
 3. Optionally toggle replies, black-and-white printing, and choose an export sort order. The crawl itself uses "Newest first" to maximize completeness.
-4. Click the start button.
-5. Optionally use pause or continue while it runs.
-6. Once finished, stopped, or failed, the CSV and HTML files are downloaded automatically. Open the HTML and click the Print button to print.
+4. Click the `Start & Export` button.
+5. Optionally use `Pause` / `Continue` while it runs.
+6. Once finished, stopped, or failed, the CSV and HTML files are downloaded automatically. Open the HTML and click `Print` to print.
 
 The panel stays collapsed by default and only occupies a 48x48 px circle, so watching is unaffected.
 

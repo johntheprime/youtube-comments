@@ -198,34 +198,34 @@ function initCrawler() {
     // 创建UI容器（内容放在 Shadow DOM 中，不与原页面 DOM/样式互相污染）
     const template = document.createElement('template');
     template.innerHTML = `
-        <div class="crawler-header" title="YouTube 评论下载器">
+        <div class="crawler-header" title="YouTube Comments Downloader">
             <div class="crawler-logo" aria-hidden="true">
                 <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M23 12s0-3.9-.5-5.7c-.3-1-1.1-1.8-2.1-2.1C18.6 3.7 12 3.7 12 3.7s-6.6 0-8.4.5c-1 .3-1.8 1.1-2.1 2.1C1 8.1 1 12 1 12s0 3.9.5 5.7c.3 1 1.1 1.8 2.1 2.1 1.8.5 8.4.5 8.4.5s6.6 0 8.4-.5c1-.3 1.8-1.1 2.1-2.1.5-1.8.5-5.7.5-5.7zM9.7 15.5V8.5l5.8 3.5-5.8 3.5z"/></svg>
             </div>
-            <div class="crawler-title">YouTube 评论下载器</div>
+            <div class="crawler-title">YouTube Comments Downloader</div>
             <div class="crawler-toggle">▼</div>
         </div>
         <div class="crawler-body">
             <div class="crawler-stats">
-                <span>已下载: <span id="crawled-count">0</span> 条</span>
-                <span>状态: <span id="crawler-status">就绪</span></span>
+                <span>Downloaded: <span id="crawled-count">0</span></span>
+                <span>Status: <span id="crawler-status">Ready</span></span>
             </div>
             <div class="crawler-options">
-                <label><input type="checkbox" id="include-replies" checked> 包含回复</label>
-                <label><input type="checkbox" id="print-friendly"> 黑白打印</label>
-                <label>排序:
+                <label><input type="checkbox" id="include-replies" checked> Include replies</label>
+                <label><input type="checkbox" id="print-friendly"> Black &amp; white</label>
+                <label>Sort:
                     <select id="sort-order">
-                        <option value="likes" selected>点赞：最多优先</option>
-                        <option value="newest">时间：最新优先</option>
-                        <option value="oldest">时间：最早优先</option>
-                        <option value="likes-asc">点赞：最少优先</option>
-                        <option value="default">接口顺序</option>
+                        <option value="likes" selected>Likes: most first</option>
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="likes-asc">Likes: fewest first</option>
+                        <option value="default">API order</option>
                     </select>
                 </label>
             </div>
             <div class="crawler-buttons">
-                <button class="crawler-btn btn-start" id="start-crawl">开始下载并导出</button>
-                <button class="crawler-btn btn-pause" id="pause-crawl" disabled>暂停</button>
+                <button class="crawler-btn btn-start" id="start-crawl">Start &amp; Export</button>
+                <button class="crawler-btn btn-pause" id="pause-crawl" disabled>Pause</button>
             </div>
             <div class="crawler-log" id="crawler-log"></div>
         </div>
@@ -638,7 +638,7 @@ function initCrawler() {
     async function loadBootstrap(id) {
         const url = `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&hl=en`;
         const resp = await fetch(url, { credentials: 'include' });
-        if (!resp.ok) throw new Error(`读取视频页面失败: ${resp.status}`);
+        if (!resp.ok) throw new Error(`Failed to load the video page: ${resp.status}`);
         const html = await resp.text();
 
         const dataJson = extractJsonByRegex(html, /(?:var\s+)?(?:window\s*\[\s*["']ytInitialData["']\s*\]|ytInitialData)\s*=\s*\{/);
@@ -674,7 +674,7 @@ function initCrawler() {
             context.client.visitorData = visitorData;
         }
 
-        if (!key) throw new Error('未能获取 YouTube API Key');
+        if (!key) throw new Error('Unable to get the YouTube API key');
         return { data, player, apiKey: key, context };
     }
 
@@ -694,7 +694,7 @@ function initCrawler() {
             },
             body: JSON.stringify(body)
         });
-        if (!resp.ok) throw new Error(`请求失败: ${resp.status}`);
+        if (!resp.ok) throw new Error(`Request failed: ${resp.status}`);
         return resp.json();
     }
 
@@ -914,21 +914,21 @@ function initCrawler() {
     async function rateLimitIfNeeded() {
         if (count === 0) return;
         if (count % 1000 === 0) {
-            addLog(`已下载 ${count} 条，暂停30秒...`, 'warning');
-            crawlerStatus.textContent = '暂停中...';
+            addLog(`Downloaded ${count} rows, pausing 30s...`, 'warning');
+            crawlerStatus.textContent = 'Pausing...';
             await pauseAwareSleep(30000);
             if (!stopRequested) {
-                crawlerStatus.textContent = '下载中...';
-                addLog('暂停结束，继续下载');
+                crawlerStatus.textContent = 'Downloading...';
+                addLog('Resuming download');
             }
         } else if (count % 100 === 0) {
             const wait = Math.max(Math.floor(Math.random() * 10000), 5000);
-            addLog(`已下载 ${count} 条，暂停${wait}毫秒...`, 'warning');
-            crawlerStatus.textContent = '暂停中...';
+            addLog(`Downloaded ${count} rows, pausing ${wait}ms...`, 'warning');
+            crawlerStatus.textContent = 'Pausing...';
             await pauseAwareSleep(wait);
             if (!stopRequested) {
-                crawlerStatus.textContent = '下载中...';
-                addLog('暂停结束，继续下载');
+                crawlerStatus.textContent = 'Downloading...';
+                addLog('Resuming download');
             }
         }
     }
@@ -1007,7 +1007,7 @@ function initCrawler() {
             try {
                 resp = await innertubeNext(token);
             } catch (error) {
-                throw new Error(`评论接口出错: ${error.message}`);
+                throw new Error(`Comment API error: ${error.message}`);
             }
 
             const entities = buildEntityMap(resp);
@@ -1019,19 +1019,19 @@ function initCrawler() {
                 if (meta.total) {
                     reportedTotal = meta.total;
                     totalExpected = meta.total;
-                    addLog(`页面显示评论总数约 ${meta.total} 条（含回复）`);
+                    addLog(`Page reports about ${meta.total} comments (including replies)`);
                     updateCountDisplay();
                 }
                 const newestToken = pickNewestSortToken(meta.sortItems);
                 if (newestToken && newestToken !== token) {
-                    addLog('切换到“最新优先”排序，以获取更完整的评论...');
+                    addLog('Switching to "Newest first" for more complete comments...');
                     token = newestToken;
                     continue;
                 }
             }
 
             if (page.items.length === 0) {
-                addLog('本页没有返回任何评论数据', 'warning');
+                addLog('No comments returned on this page', 'warning');
                 break;
             }
 
@@ -1074,13 +1074,13 @@ function initCrawler() {
 
             token = page.next;
             if (token) {
-                addLog(`已下载 ${count} 条${reportedTotal ? ` / 约 ${reportedTotal}` : ''}，继续下一页...`);
+                addLog(`Downloaded ${count}${reportedTotal ? ` / ~${reportedTotal}` : ''}, fetching next page...`);
                 await pauseAwareSleep(600);
             }
         }
 
         if (reportedTotal && count < reportedTotal) {
-            addLog(`注意: 页面显示约 ${reportedTotal} 条，实际导出 ${count} 条；差额可能来自接口分页上限、已删除评论或未展开的回复`, 'warning');
+            addLog(`Note: the page reports ~${reportedTotal} comments but ${count} were exported; the gap may come from API pagination limits, deleted comments, or unfetched replies`, 'warning');
         }
     }
 
@@ -1093,7 +1093,7 @@ function initCrawler() {
 
     // 下载文件名：标题 + 视频ID + 日期，避免标题过长
     function getFileBase() {
-        const safe = (title || 'YouTube评论').replace(/[\/\\:*?"<>|]/g, '_');
+        const safe = (title || 'YouTubeComments').replace(/[\/\\:*?"<>|]/g, '_');
         return truncateString(`${safe}_${videoId}_${getYYMMDD()}`);
     }
 
@@ -1186,11 +1186,11 @@ function initCrawler() {
     // 爬取结束后自动下载 CSV 和 HTML
     function autoDownloadIfAny() {
         if (comments.length === 0) {
-            addLog('没有评论数据可下载', 'warning');
+            addLog('No comment data to download', 'warning');
             return;
         }
         sortCommentsForExport();
-        addLog(`正在自动下载 ${comments.length} 条评论...`);
+        addLog(`Downloading ${comments.length} comments...`);
         downloadCSV();
         downloadHTML();
     }
@@ -1200,9 +1200,9 @@ function initCrawler() {
         isCrawling = false;
         isPaused = false;
         startBtn.disabled = false;
-        startBtn.textContent = '开始下载并导出';
+        startBtn.textContent = 'Start & Export';
         pauseBtn.disabled = true;
-        pauseBtn.textContent = '暂停';
+        pauseBtn.textContent = 'Pause';
         pauseBtn.classList.remove('btn-continue');
         pauseBtn.classList.add('btn-pause');
     }
@@ -1210,11 +1210,11 @@ function initCrawler() {
     // 生成CSV并下载
     function downloadCSV() {
         if (comments.length === 0) {
-            addLog('没有评论数据可下载', 'error');
+            addLog('No comment data to download', 'error');
             return;
         }
 
-        addLog('开始生成CSV文件...');
+        addLog('Generating CSV...');
 
         try {
             const headers = ['类型', '评论ID', '父级ID', '作者', '内容', '时间', '点赞数', '快照时间'];
@@ -1248,21 +1248,21 @@ function initCrawler() {
             setTimeout(() => {
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                addLog(`CSV文件已开始下载: ${a.download}`);
+                addLog(`CSV download started: ${a.download}`);
             }, 100);
         } catch (error) {
-            addLog(`生成CSV失败: ${error.message}`, 'error');
+            addLog(`Failed to generate CSV: ${error.message}`, 'error');
         }
     }
 
     // 生成HTML并下载：一级评论 + 嵌套在 blockquote 中的回复
     function downloadHTML() {
         if (comments.length === 0) {
-            addLog('没有评论数据可下载', 'error');
+            addLog('No comment data to download', 'error');
             return;
         }
 
-        addLog('开始生成HTML文件...');
+        addLog('Generating HTML...');
 
         try {
             const byParent = {};
@@ -1298,7 +1298,7 @@ function initCrawler() {
                 parts.push('@media print{body{background:#fff;color:#24292f;max-width:none;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.print-btn{display:none}.description,.comment{break-inside:avoid;page-break-inside:avoid}@page{margin:16mm}}');
             }
             parts.push('</style></head><body>');
-            parts.push("<button class='print-btn' onclick='window.print()'>打印 / Print</button>");
+            parts.push("<button class='print-btn' onclick='window.print()'>Print</button>");
             parts.push(`<h1>${htmlEscape(title)}</h1>`);
             const metaLine = [
                 videoAuthor ? `Channel: ${htmlEscape(videoAuthor)}` : '',
@@ -1363,10 +1363,10 @@ function initCrawler() {
             setTimeout(() => {
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                addLog(`HTML文件已开始下载: ${a.download}`);
+                addLog(`HTML download started: ${a.download}`);
             }, 100);
         } catch (error) {
-            addLog(`生成HTML失败: ${error.message}`, 'error');
+            addLog(`Failed to generate HTML: ${error.message}`, 'error');
         }
     }
 
@@ -1378,9 +1378,9 @@ function initCrawler() {
         stopRequested = false;
         isPaused = false;
         startBtn.disabled = true;
-        startBtn.textContent = '下载中...';
+        startBtn.textContent = 'Downloading...';
         pauseBtn.disabled = false;
-        crawlerStatus.textContent = '下载中...';
+        crawlerStatus.textContent = 'Downloading...';
         crawledCount.textContent = '0';
         comments = [];
         count = 0;
@@ -1395,15 +1395,15 @@ function initCrawler() {
 
         pauseBtn.classList.remove('btn-continue');
         pauseBtn.classList.add('btn-pause');
-        pauseBtn.textContent = '暂停';
+        pauseBtn.textContent = 'Pause';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.5.2');
-        addLog('开始读取视频信息...');
+        addLog('YouTube Comments Downloader v1.6.0');
+        addLog('Reading video information...');
 
         try {
             const pageId = getVideoId();
-            if (!pageId) throw new Error('无法获取视频ID，请打开一个 YouTube 视频页面');
+            if (!pageId) throw new Error('Unable to get the video ID. Open a YouTube video page.');
             videoId = pageId;
 
             const boot = await loadBootstrap(videoId);
@@ -1411,40 +1411,40 @@ function initCrawler() {
             innertubeContext = boot.context;
 
             const meta = findVideoMeta(boot.data, boot.player);
-            title = (meta.title || document.title.replace(/\s*-\s*YouTube\s*$/, '')).trim() || `YouTube视频_${videoId}`;
+            title = (meta.title || document.title.replace(/\s*-\s*YouTube\s*$/, '')).trim() || `YouTubeVideo_${videoId}`;
             videoAuthor = meta.author || '';
             videoDate = meta.date || '';
             videoDescription = meta.description || '';
-            addLog(`视频标题: ${title}`);
-            addLog(`视频ID: ${videoId}`);
-            if (videoAuthor) addLog(`频道: ${videoAuthor}`);
-            if (videoDate) addLog(`发布日期: ${formatPublishedDate(videoDate)}`);
-            if (videoDescription) addLog('已读取视频简介');
+            addLog(`Video title: ${title}`);
+            addLog(`Video ID: ${videoId}`);
+            if (videoAuthor) addLog(`Channel: ${videoAuthor}`);
+            if (videoDate) addLog(`Published: ${formatPublishedDate(videoDate)}`);
+            if (videoDescription) addLog('Video description loaded');
 
             const firstToken = boot.data ? findCommentToken(boot.data) : '';
-            if (!firstToken) throw new Error('未找到评论区，可能该视频已关闭评论');
+            if (!firstToken) throw new Error('Comment section not found; comments may be disabled for this video.');
 
-            crawlerStatus.textContent = '下载中...';
+            crawlerStatus.textContent = 'Downloading...';
             await crawl(firstToken);
         } catch (error) {
-            crawlerStatus.textContent = '错误';
+            crawlerStatus.textContent = 'Error';
             resetCrawlButtons();
-            addLog(`初始化失败: ${error.message}`, 'error');
+            addLog(`Initialization failed: ${error.message}`, 'error');
             autoDownloadIfAny();
             return;
         }
 
         if (stopRequested) {
-            crawlerStatus.textContent = '已停止';
+            crawlerStatus.textContent = 'Stopped';
             resetCrawlButtons();
-            addLog('下载已停止');
+            addLog('Download stopped');
             autoDownloadIfAny();
             return;
         }
 
-        crawlerStatus.textContent = '完成';
+        crawlerStatus.textContent = 'Done';
         resetCrawlButtons();
-        addLog(`评论下载完成！总共 ${count} 条！`);
+        addLog(`Comment download complete. Total: ${count}`);
         autoDownloadIfAny();
     });
 
@@ -1453,18 +1453,18 @@ function initCrawler() {
         if (!isCrawling) return;
         if (!isPaused) {
             isPaused = true;
-            pauseBtn.textContent = '继续';
+            pauseBtn.textContent = 'Continue';
             pauseBtn.classList.remove('btn-pause');
             pauseBtn.classList.add('btn-continue');
-            crawlerStatus.textContent = '已暂停';
-            addLog('下载已暂停');
+            crawlerStatus.textContent = 'Paused';
+            addLog('Download paused');
         } else {
             isPaused = false;
-            pauseBtn.textContent = '暂停';
+            pauseBtn.textContent = 'Pause';
             pauseBtn.classList.remove('btn-continue');
             pauseBtn.classList.add('btn-pause');
-            crawlerStatus.textContent = '下载中...';
-            addLog('继续下载...');
+            crawlerStatus.textContent = 'Downloading...';
+            addLog('Resuming download...');
         }
     });
 }
@@ -1473,5 +1473,5 @@ try {
     initCrawler();
 } catch (e) {
     // 防止内容脚本异常影响原页面正常运行
-    console.error('[YouTube 评论下载器] 初始化失败:', e);
+    console.error('[YouTube Comments Downloader] Initialization failed:', e);
 }

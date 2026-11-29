@@ -110,7 +110,7 @@ Sorting preserves the hierarchy: top-level comments and each reply group are sor
 - Shadow-DOM panel fixed to the lower-right corner; does not affect YouTube styles.
 - Collapsed 48x48 circular button by default; expands on click.
 - Live downloaded count, status and timestamped log.
-- Start button, pause/continue button, include-replies checkbox, black-and-white checkbox and sort selector.
+- `Start & Export` button, `Pause` / `Continue` button, `Include replies` checkbox, `Black & white` checkbox and sort selector.
 - Automatic rate limiting: short randomized pause every 100 rows, 30-second pause every 1000 rows; both can be interrupted by pause/stop.
 - Downloads CSV and HTML automatically on completion, manual stop or fatal error after partial data.
 
