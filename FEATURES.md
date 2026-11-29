@@ -6,7 +6,12 @@ This document consolidates every requirement implemented in this project. It is 
 
 A Chrome/Edge Manifest V3 extension that exports comments and replies from a YouTube watch page into a CSV file and a self-contained HTML report. Everything runs locally in the browser, using the logged-in YouTube session.
 
-## 2. Core capabilities
+## 2. Authors
+
+- John — author
+- Kilo — co-author
+
+## 3. Core capabilities
 
 ### 2.1 Video detection
 
@@ -61,7 +66,7 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 - Include it in the HTML header metadata as `Snapshot: YYYY-MM-DD HH:mm:ss`.
 - This makes historical exports self-describing.
 
-## 3. Output formats
+## 4. Output formats
 
 ### 3.1 CSV
 
@@ -88,7 +93,7 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 - Unsafe filesystem characters are replaced.
 - Long titles are truncated from the middle.
 
-## 4. Ordering
+## 5. Ordering
 
 A sort selector in the control panel applies at export time:
 
@@ -100,7 +105,7 @@ A sort selector in the control panel applies at export time:
 
 Sorting preserves the hierarchy: top-level comments and each reply group are sorted, and parents always precede their children. Like counts such as `1.2K`, `3M` and locale-specific ten-thousand or hundred-million suffixes are parsed into numbers.
 
-## 5. Control panel
+## 6. Control panel
 
 - Shadow-DOM panel fixed to the lower-right corner; does not affect YouTube styles.
 - Collapsed 48x48 circular button by default; expands on click.
@@ -109,21 +114,21 @@ Sorting preserves the hierarchy: top-level comments and each reply group are sor
 - Automatic rate limiting: short randomized pause every 100 rows, 30-second pause every 1000 rows; both can be interrupted by pause/stop.
 - Downloads CSV and HTML automatically on completion, manual stop or fatal error after partial data.
 
-## 6. Reliability and safety
+## 7. Reliability and safety
 
 - Same-origin requests reuse the current browser session; no cookies are exported.
 - No data leaves the browser; files are written to the Downloads folder.
 - Duplicate comments are de-duplicated by comment ID, with stable fallback IDs when an ID is missing.
 - Malformed or missing entities do not abort the whole crawl; partial data is still exported.
 
-## 7. Known limitations
+## 8. Known limitations
 
 - Comment timestamps are approximations derived from relative text; exact comment timestamps are not available from YouTube's public comment API.
 - YouTube may cap top-level "top comments" pagination on large videos.
 - If YouTube returns reply threads without any continuation token, those replies cannot be fetched.
 - The UI copy is currently Chinese; the CSV headers are Chinese.
 
-## 8. Acceptance checklist
+## 9. Acceptance checklist
 
 - [x] Detect the current video and refuse non-video pages.
 - [x] Download top-level comments with modern and legacy schemas.

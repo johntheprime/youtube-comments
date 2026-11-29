@@ -85,3 +85,8 @@ Downloaded filenames include the video title, video ID and date, plus a localize
 - Large comment sections can take a while; the built-in pauses are intentional.
 - YouTube returns comment publish time only as relative text and may localize it by account settings. The extension converts English and Chinese relative times to absolute dates using the crawl time; video publish time is exact (`publishDate` from `ytInitialPlayerResponse`).
 - No data is uploaded anywhere: everything runs in your browser and is saved to the Downloads folder.
+
+## Authors
+
+- John — author
+- Kilo — co-author

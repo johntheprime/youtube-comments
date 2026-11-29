@@ -1275,7 +1275,7 @@ function initCrawler() {
 
             const printFriendly = printFriendlyBox && printFriendlyBox.checked;
             const parts = [];
-            parts.push(`<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>${htmlEscape(title || 'Comments')}</title>`);
+            parts.push(`<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='author' content='John; co-author: Kilo'><meta name='viewport' content='width=device-width, initial-scale=1'><title>${htmlEscape(title || 'Comments')}</title>`);
             parts.push('<style>');
             // 屏幕阅读始终使用原本的彩色样式；黑白只作用于打印输出
             parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
@@ -1398,7 +1398,7 @@ function initCrawler() {
         pauseBtn.textContent = '暂停';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.5.1');
+        addLog('YouTube 评论下载器 v1.5.2');
         addLog('开始读取视频信息...');
 
         try {
