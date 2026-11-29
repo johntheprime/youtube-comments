@@ -60,8 +60,9 @@ Filenames follow `<video title>_<video id>_<YYMMDD>_评论.{csv,html}` and are s
 
 1. The content script fetches the current watch page HTML and extracts `ytInitialData`, `INNERTUBE_API_KEY` and `INNERTUBE_CONTEXT`.
 2. It locates the `comment-item-section` continuation token in `ytInitialData`.
-3. It posts each continuation token to `https://www.youtube.com/youtubei/v1/next` and parses `commentThreadRenderer` / `commentRenderer` entries.
-4. Reply threads found in each comment thread are expanded through their own continuation tokens when enabled.
+3. It posts each continuation token to `https://www.youtube.com/youtubei/v1/next` and collects `commentThreadRenderer` items plus the next-page token.
+4. YouTube splits modern comment responses in two: the thread item only carries a `commentViewModel.commentViewModel` reference (`commentId` / `commentKey`), while the real text, author, time and likes live in `frameworkUpdates.entityBatchUpdate.mutations` (`payload.commentEntityPayload`). The extension joins the two by `commentKey` / `commentId`.
+5. Reply threads found in each comment thread are expanded through their own continuation tokens when enabled, using the same entity join.
 
 ## Notes
 

@@ -353,6 +353,78 @@ function initCrawler() {
         return '';
     }
 
+    // 深度取文本：兼容 .content / .simpleText / .runs 等现代 ViewModel 结构
+    function deepText(node) {
+        if (node === undefined || node === null) return '';
+        if (typeof node === 'string') return node;
+        if (typeof node === 'number') return String(node);
+        if (Array.isArray(node)) return node.map(deepText).join('');
+        if (typeof node !== 'object') return '';
+        if (typeof node.simpleText === 'string') return node.simpleText;
+        if (Array.isArray(node.runs)) return node.runs.map(r => (r && r.text) || '').join('');
+        if (typeof node.content === 'string') return node.content;
+        if (node.content) return deepText(node.content);
+        return '';
+    }
+
+    // 现代评论响应把真实数据放在 frameworkUpdates.entityBatchUpdate.mutations 中，
+    // 以 commentKey / commentId 与 commentThreadRenderer 关联。
+    function buildEntityMap(resp) {
+        const map = new Map();
+        const mutations = (resp && resp.frameworkUpdates &&
+            resp.frameworkUpdates.entityBatchUpdate &&
+            resp.frameworkUpdates.entityBatchUpdate.mutations) || [];
+        for (const m of mutations) {
+            if (!m || !m.payload) continue;
+            const payload = m.payload.commentEntityPayload;
+            if (!payload) continue;
+            const props = payload.properties || {};
+            const author = payload.author || {};
+            const toolbar = payload.toolbar || {};
+            const entry = {
+                id: props.commentId || '',
+                author: typeof author.displayName === 'string'
+                    ? author.displayName
+                    : deepText(author.displayName),
+                content: (props.content && typeof props.content.content === 'string')
+                    ? props.content.content
+                    : deepText(props.content),
+                ctime: typeof props.publishedTime === 'string'
+                    ? props.publishedTime
+                    : deepText(props.publishedTime),
+                likes: deepText(toolbar.likeCountNotliked) || '0'
+            };
+            if (entry.id) map.set(entry.id, entry);
+            if (m.entityKey) map.set(m.entityKey, entry);
+        }
+        return map;
+    }
+
+    // 解析现代响应中的 commentViewModel（一级评论为双层嵌套，回复为平铺）
+    function viewModelToComment(vm, entities) {
+        if (!vm) return null;
+        if (vm.commentViewModel) {
+            vm = vm.commentViewModel;
+        }
+        const id = vm.commentId || '';
+        const key = vm.commentKey || '';
+        const entity = (key && entities && entities.get(key)) ||
+            (id && entities && entities.get(id)) || null;
+
+        const inlineAuthor = deepText(vm.author && vm.author.displayName);
+        const inlineContent = deepText(vm.content);
+        const inlineTime = deepText(vm.publishedTime);
+        const inlineLikes = deepText(vm.toolbar && vm.toolbar.likeCountNotliked);
+
+        return {
+            id: id || (entity && entity.id) || '',
+            author: inlineAuthor || (entity && entity.author) || '',
+            content: inlineContent || (entity && entity.content) || '',
+            ctime: inlineTime || (entity && entity.ctime) || '',
+            likes: inlineLikes || (entity && entity.likes) || '0'
+        };
+    }
+
     function tokenOf(item) {
         try {
             return item.continuationItemRenderer
@@ -473,7 +545,9 @@ function initCrawler() {
     // 从接口响应中收集 comments 条目以及下一页 token
     function splitItems(resp) {
         const items = [];
-        const endpoints = resp.onResponseReceivedEndpoints || [];
+        const endpoints = (resp.onResponseReceivedEndpoints || [])
+            .concat(resp.onResponseReceivedActions || [])
+            .concat(resp.onResponseReceivedCommands || []);
         for (const ep of endpoints) {
             const append = ep.appendContinuationItemsAction && ep.appendContinuationItemsAction.continuationItems;
             const reload = ep.reloadContinuationItemsCommand && ep.reloadContinuationItemsCommand.continuationItems;
@@ -506,15 +580,19 @@ function initCrawler() {
         };
     }
 
-    function extractThreadComment(thread) {
+    function extractThreadComment(thread, entities) {
         if (!thread) return null;
         if (thread.comment && thread.comment.commentRenderer) {
             return normalizeComment(thread.comment.commentRenderer);
         }
         if (thread.commentViewModel) {
             const vm = thread.commentViewModel;
-            const inner = vm.comment && vm.comment.commentRenderer ? vm.comment.commentRenderer : vm.comment;
-            return normalizeComment(inner, vm.commentId);
+            // 旧结构：commentViewModel.comment.commentRenderer
+            if (vm.comment && vm.comment.commentRenderer) {
+                return normalizeComment(vm.comment.commentRenderer, vm.commentId);
+            }
+            // 现代结构：commentViewModel.commentViewModel（双层嵌套）
+            return viewModelToComment(vm, entities);
         }
         if (thread.commentRenderer) {
             return normalizeComment(thread.commentRenderer);
@@ -523,7 +601,7 @@ function initCrawler() {
     }
 
     // 提取线程内已经内联展示的回复，以及回复续页 token
-    function extractThreadReplies(thread) {
+    function extractThreadReplies(thread, entities) {
         const result = { replies: [], replyToken: '' };
         const replies = thread && thread.replies;
         if (!replies) return result;
@@ -535,7 +613,7 @@ function initCrawler() {
                 if (c.commentRenderer) {
                     result.replies.push(normalizeComment(c.commentRenderer));
                 } else if (c.commentViewModel) {
-                    result.replies.push(normalizeComment(c.commentViewModel.comment, c.commentViewModel.commentId));
+                    result.replies.push(viewModelToComment(c.commentViewModel, entities));
                 } else if (c.continuationItemRenderer) {
                     result.replyToken = result.replyToken || tokenOf(c);
                 }
@@ -555,9 +633,11 @@ function initCrawler() {
 
     // 追加一条评论/回复（按 commentId 去重）
     function addComment(node, type, parentId) {
-        if (!node || !node.id) return false;
-        if (seenIds.has(node.id)) return false;
-        seenIds.add(node.id);
+        if (!node) return false;
+        if (!node.id && !node.content && !node.author) return false;
+        const dedupeKey = node.id || `auto:${parentId || ''}:${node.author || ''}:${(node.content || '').slice(0, 40)}`;
+        if (seenIds.has(dedupeKey)) return false;
+        seenIds.add(dedupeKey);
         comments.push({
             type: type,
             id: node.id,
@@ -604,6 +684,7 @@ function initCrawler() {
             usedTokens.add(current);
             await waitIfPaused();
             const resp = await innertubeNext(current);
+            const entities = buildEntityMap(resp);
             const page = splitItems(resp);
             for (const item of page.items) {
                 if (stopRequested) break;
@@ -611,8 +692,10 @@ function initCrawler() {
                 let node = null;
                 if (item.commentRenderer) {
                     node = normalizeComment(item.commentRenderer);
+                } else if (item.commentThreadRenderer) {
+                    node = extractThreadComment(item.commentThreadRenderer, entities);
                 } else if (item.commentViewModel) {
-                    node = normalizeComment(item.commentViewModel.comment, item.commentViewModel.commentId);
+                    node = viewModelToComment(item.commentViewModel, entities);
                 }
                 if (node && addComment(node, 'reply', parentId)) {
                     await rateLimitIfNeeded();
@@ -639,6 +722,7 @@ function initCrawler() {
                 throw new Error(`评论接口出错: ${error.message}`);
             }
 
+            const entities = buildEntityMap(resp);
             const page = splitItems(resp);
             if (page.items.length === 0) {
                 addLog('本页没有返回任何评论数据', 'warning');
@@ -652,9 +736,9 @@ function initCrawler() {
 
                 if (item.commentThreadRenderer) {
                     const thread = item.commentThreadRenderer;
-                    const top = extractThreadComment(thread);
+                    const top = extractThreadComment(thread, entities);
                     if (top && addComment(top, 'comment', '')) {
-                        const rs = extractThreadReplies(thread);
+                        const rs = extractThreadReplies(thread, entities);
                         for (const r of rs.replies) {
                             if (addComment(r, 'reply', top.id)) {
                                 await rateLimitIfNeeded();
@@ -669,7 +753,7 @@ function initCrawler() {
                     const node = normalizeComment(item.commentRenderer);
                     if (addComment(node, 'comment', '')) await rateLimitIfNeeded();
                 } else if (item.commentViewModel) {
-                    const node = normalizeComment(item.commentViewModel.comment, item.commentViewModel.commentId);
+                    const node = viewModelToComment(item.commentViewModel, entities);
                     if (addComment(node, 'comment', '')) await rateLimitIfNeeded();
                 }
             }
