@@ -92,11 +92,11 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 
 A sort selector in the control panel applies at export time:
 
-- Default: the order returned by the API.
-- Oldest first: ascending by comment time.
+- Most likes first (default): descending by parsed like count.
 - Newest first: descending by comment time.
-- Most likes: descending by parsed like count.
+- Oldest first: ascending by comment time.
 - Fewest likes: ascending by parsed like count.
+- Raw API order: the order returned by the API.
 
 Sorting preserves the hierarchy: top-level comments and each reply group are sorted, and parents always precede their children. Like counts such as `1.2K`, `3M` and locale-specific ten-thousand or hundred-million suffixes are parsed into numbers.
 

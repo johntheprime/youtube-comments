@@ -215,11 +215,11 @@ function initCrawler() {
                 <label><input type="checkbox" id="print-friendly"> 黑白打印</label>
                 <label>排序:
                     <select id="sort-order">
-                        <option value="default">默认顺序</option>
-                        <option value="oldest">时间：最早优先</option>
+                        <option value="likes" selected>点赞：最多优先</option>
                         <option value="newest">时间：最新优先</option>
-                        <option value="likes">点赞：最多优先</option>
+                        <option value="oldest">时间：最早优先</option>
                         <option value="likes-asc">点赞：最少优先</option>
+                        <option value="default">接口顺序</option>
                     </select>
                 </label>
             </div>
@@ -1281,6 +1281,7 @@ function initCrawler() {
             parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
             parts.push('h1{font-size:22px;margin-bottom:4px}');
             parts.push('.meta{color:#57606a;font-size:13px;margin-bottom:24px}');
+            parts.push('.meta a{word-break:break-all}');
             parts.push('.description{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#24292f}');
             parts.push('.comment{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}');
             parts.push('.author{font-weight:600;color:#0969da}');
@@ -1303,7 +1304,7 @@ function initCrawler() {
                 videoAuthor ? `Channel: ${htmlEscape(videoAuthor)}` : '',
                 videoDate ? `Published: ${htmlEscape(formatPublishedDate(videoDate))}` : '',
                 `Snapshot: ${htmlEscape(formatDateTime(snapshotDate))}`,
-                `<a href='https://www.youtube.com/watch?v=${htmlEscape(videoId)}'>Original video</a>`,
+                `<a href='https://www.youtube.com/watch?v=${htmlEscape(videoId)}'>https://www.youtube.com/watch?v=${htmlEscape(videoId)}</a>`,
                 `Total comments+replies: ${comments.length}${totalExpected ? ` (page reported ~${totalExpected})` : ''}`
             ].filter(Boolean).join(' &middot; ');
             parts.push(`<div class='meta'>${metaLine}</div>`);
@@ -1397,7 +1398,7 @@ function initCrawler() {
         pauseBtn.textContent = '暂停';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.5');
+        addLog('YouTube 评论下载器 v1.5.1');
         addLog('开始读取视频信息...');
 
         try {

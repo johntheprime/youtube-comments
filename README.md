@@ -12,7 +12,7 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 - Exports the video channel, exact publish date/time and video description into the HTML header.
 - Records a snapshot timestamp in both CSV and HTML so historical exports are self-describing.
 - Converts YouTube's relative comment times into absolute `YYYY-MM-DD HH:mm:ss` values (approximate by nature).
-- Sorting at export time: default API order, oldest/newest first, or most/fewest likes.
+- Sorting at export time: most likes first by default, oldest/newest first, fewest likes, or raw API order.
 - Black-and-white switch, print-safe CSS and an in-page Print button for the HTML report.
 - Floating control panel in the lower-right corner; can be collapsed to a circular button.
 - Live progress, status and timestamped log output, with pause/continue support.
