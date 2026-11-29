@@ -94,6 +94,10 @@ function initCrawler() {
             margin-bottom: 10px;
         }
         .crawler-options {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
             font-size: 12px;
             color: #666;
             margin-bottom: 10px;
@@ -103,6 +107,14 @@ function initCrawler() {
             align-items: center;
             gap: 5px;
             cursor: pointer;
+        }
+        .crawler-options select {
+            font-size: 12px;
+            color: #333;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 2px 4px;
+            background: #fff;
         }
         .crawler-buttons {
             display: flex;
@@ -200,6 +212,16 @@ function initCrawler() {
             </div>
             <div class="crawler-options">
                 <label><input type="checkbox" id="include-replies" checked> 包含回复</label>
+                <label><input type="checkbox" id="print-friendly"> 黑白打印</label>
+                <label>排序:
+                    <select id="sort-order">
+                        <option value="default">默认顺序</option>
+                        <option value="oldest">时间：最早优先</option>
+                        <option value="newest">时间：最新优先</option>
+                        <option value="likes">点赞：最多优先</option>
+                        <option value="likes-asc">点赞：最少优先</option>
+                    </select>
+                </label>
             </div>
             <div class="crawler-buttons">
                 <button class="crawler-btn btn-start" id="start-crawl">开始下载并导出</button>
@@ -216,6 +238,8 @@ function initCrawler() {
     const startBtn = shadow.querySelector('#start-crawl');
     const pauseBtn = shadow.querySelector('#pause-crawl');
     const includeRepliesBox = shadow.querySelector('#include-replies');
+    const printFriendlyBox = shadow.querySelector('#print-friendly');
+    const sortSelect = shadow.querySelector('#sort-order');
     const crawledCount = shadow.querySelector('#crawled-count');
     const crawlerStatus = shadow.querySelector('#crawler-status');
     const crawlerLog = shadow.querySelector('#crawler-log');
@@ -777,7 +801,7 @@ function initCrawler() {
         if (!node) return '';
         if (!node.id && !node.content && !node.author) return '';
         const finalId = node.id || `auto:${parentId || ''}:${node.author || ''}:${(node.content || '').slice(0, 40)}`;
-        if (seenIds.has(finalId)) return '';
+        if (seenIds.has(finalId)) return finalId;
         seenIds.add(finalId);
         comments.push({
             type: type,
@@ -816,10 +840,11 @@ function initCrawler() {
         }
     }
 
-    // 下载一个回复续页
-    async function crawlReplies(token, parentId) {
+    // 下载某个评论下的回复；commentThreadRenderer 可继续向下递归（支持多层回复）
+    async function crawlReplies(token, parentId, depth = 0, visitedTokens = null) {
+        if (depth > 10) return;
+        const usedTokens = visitedTokens || new Set();
         let current = token;
-        const usedTokens = new Set();
         while (current && !stopRequested) {
             if (usedTokens.has(current)) break;
             usedTokens.add(current);
@@ -827,14 +852,34 @@ function initCrawler() {
             const resp = await innertubeNext(current);
             const entities = buildEntityMap(resp);
             const page = splitItems(resp);
+            const nestedJobs = [];
+
             for (const item of page.items) {
                 if (stopRequested) break;
                 await waitIfPaused();
+
+                if (item.commentThreadRenderer) {
+                    const thread = item.commentThreadRenderer;
+                    const node = extractThreadComment(thread, entities);
+                    const nodeId = node ? addComment(node, 'reply', parentId) : '';
+                    if (nodeId) {
+                        const rs = extractThreadReplies(thread, entities);
+                        for (const r of rs.replies) {
+                            if (addComment(r, 'reply', nodeId)) {
+                                await rateLimitIfNeeded();
+                            }
+                        }
+                        if (includeRepliesBox.checked && rs.replyToken) {
+                            nestedJobs.push({ token: rs.replyToken, parentId: nodeId });
+                        }
+                        await rateLimitIfNeeded();
+                    }
+                    continue;
+                }
+
                 let node = null;
                 if (item.commentRenderer) {
                     node = normalizeComment(item.commentRenderer);
-                } else if (item.commentThreadRenderer) {
-                    node = extractThreadComment(item.commentThreadRenderer, entities);
                 } else if (item.commentViewModel) {
                     node = viewModelToComment(item.commentViewModel, entities);
                 }
@@ -842,6 +887,12 @@ function initCrawler() {
                     await rateLimitIfNeeded();
                 }
             }
+
+            for (const job of nestedJobs) {
+                if (stopRequested) break;
+                await crawlReplies(job.token, job.parentId, depth + 1, usedTokens);
+            }
+
             current = page.next;
             if (current) await pauseAwareSleep(300);
         }
@@ -939,12 +990,88 @@ function initCrawler() {
             .replace(/'/g, '&#039;');
     }
 
+    // 把 "1.2K" / "1.2万" / "3M" 之类的点赞文本转成可比较的数值
+    function parseLikeCount(text) {
+        if (!text) return 0;
+        const s = String(text).replace(/,/g, '').trim();
+        const m = s.match(/([\d.]+)\s*([KkMm万萬亿億]?)/);
+        if (!m) return 0;
+        let value = parseFloat(m[1]);
+        if (isNaN(value)) return 0;
+        const unit = m[2];
+        if (unit === 'K' || unit === 'k') value *= 1e3;
+        else if (unit === 'M' || unit === 'm') value *= 1e6;
+        else if (unit === '万' || unit === '萬') value *= 1e4;
+        else if (unit === '亿' || unit === '億') value *= 1e8;
+        return value;
+    }
+
+    function compareComments(a, b, criteria) {
+        if (criteria === 'oldest' || criteria === 'newest') {
+            const ta = a.ctime || '';
+            const tb = b.ctime || '';
+            if (!ta && !tb) return 0;
+            if (!ta) return 1;
+            if (!tb) return -1;
+            return criteria === 'oldest' ? ta.localeCompare(tb) : tb.localeCompare(ta);
+        }
+        if (criteria === 'likes' || criteria === 'likes-asc') {
+            const diff = parseLikeCount(a.likes) - parseLikeCount(b.likes);
+            return criteria === 'likes' ? -diff : diff;
+        }
+        return 0;
+    }
+
+    // 按面板选择重排评论：一级评论与每层回复分别排序，并保持父子层级
+    function sortCommentsForExport() {
+        const criteria = sortSelect ? sortSelect.value : 'default';
+        if (criteria === 'default') return;
+
+        const cmp = (a, b) => compareComments(a, b, criteria);
+        const all = comments.slice();
+        const byParent = new Map();
+        const tops = [];
+        for (const c of all) {
+            if (c.type === 'comment') {
+                tops.push(c);
+            } else {
+                if (!byParent.has(c.parent_id)) byParent.set(c.parent_id, []);
+                byParent.get(c.parent_id).push(c);
+            }
+        }
+        tops.sort(cmp);
+        for (const list of byParent.values()) list.sort(cmp);
+
+        const allIds = new Set(all.map(c => c.id));
+        const result = [];
+        const seen = new Set();
+        const emit = (row) => {
+            if (!row || seen.has(row.id)) return;
+            seen.add(row.id);
+            result.push(row);
+            for (const child of byParent.get(row.id) || []) emit(child);
+        };
+
+        for (const t of tops) emit(t);
+
+        // 父级缺失的回复作为独立根节点处理
+        const orphanRoots = all.filter(c =>
+            c.type === 'reply' && (!c.parent_id || !allIds.has(c.parent_id))
+        );
+        orphanRoots.sort(cmp);
+        for (const r of orphanRoots) emit(r);
+        for (const r of all) emit(r);
+
+        comments = result;
+    }
+
     // 爬取结束后自动下载 CSV 和 HTML
     function autoDownloadIfAny() {
         if (comments.length === 0) {
             addLog('没有评论数据可下载', 'warning');
             return;
         }
+        sortCommentsForExport();
         addLog(`正在自动下载 ${comments.length} 条评论...`);
         downloadCSV();
         downloadHTML();
@@ -1020,27 +1147,44 @@ function initCrawler() {
         try {
             const byParent = {};
             for (const row of comments) {
-                if (row.type === 'reply') {
+                if (row.parent_id) {
                     if (!byParent[row.parent_id]) byParent[row.parent_id] = [];
                     byParent[row.parent_id].push(row);
                 }
             }
 
+            const printFriendly = printFriendlyBox && printFriendlyBox.checked;
             const parts = [];
-            parts.push(`<!DOCTYPE html><html><head><meta charset='utf-8'><title>${htmlEscape(title || 'Comments')}</title>`);
+            parts.push(`<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>${htmlEscape(title || 'Comments')}</title>`);
             parts.push('<style>');
-            parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
-            parts.push('h1{font-size:22px;margin-bottom:4px}');
-            parts.push('.meta{color:#57606a;font-size:13px;margin-bottom:24px}');
-            parts.push('.description{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#24292f}');
-            parts.push('.comment{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}');
-            parts.push('.author{font-weight:600;color:#0969da}');
-            parts.push('.time{color:#57606a;font-size:12px;margin-left:8px}');
-            parts.push('.likes{color:#57606a;font-size:12px;margin-left:8px}');
-            parts.push('.content{margin:8px 0;white-space:pre-wrap;line-height:1.6}');
-            parts.push('blockquote{background:#f6f8fa;border-left:3px solid #d0d7de;margin:8px 0;padding:8px 12px;border-radius:4px}');
-            parts.push('blockquote .author{color:#8250df}');
+            if (printFriendly) {
+                parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#fff;color:#000}");
+                parts.push('h1{font-size:22px;margin-bottom:4px;color:#000}');
+                parts.push('.meta{color:#000;font-size:13px;margin-bottom:16px}');
+                parts.push('.description{background:#fff;border:1px solid #000;border-radius:0;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#000}');
+                parts.push('.comment{background:#fff;border:1px solid #000;border-radius:0;padding:14px 16px;margin:12px 0;box-shadow:none;break-inside:avoid;page-break-inside:avoid}');
+                parts.push('.author{font-weight:700;color:#000}');
+                parts.push('.time,.likes{color:#000;font-size:12px;margin-left:8px}');
+                parts.push('.content{margin:8px 0;white-space:pre-wrap;line-height:1.6}');
+                parts.push('blockquote{background:#fff;border-left:2px solid #000;margin:8px 0;padding:8px 12px;border-radius:0}');
+                parts.push('blockquote .author{color:#000}');
+            } else {
+                parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
+                parts.push('h1{font-size:22px;margin-bottom:4px}');
+                parts.push('.meta{color:#57606a;font-size:13px;margin-bottom:24px}');
+                parts.push('.description{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#24292f}');
+                parts.push('.comment{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}');
+                parts.push('.author{font-weight:600;color:#0969da}');
+                parts.push('.time{color:#57606a;font-size:12px;margin-left:8px}');
+                parts.push('.likes{color:#57606a;font-size:12px;margin-left:8px}');
+                parts.push('.content{margin:8px 0;white-space:pre-wrap;line-height:1.6}');
+                parts.push('blockquote{background:#f6f8fa;border-left:3px solid #d0d7de;margin:8px 0;padding:8px 12px;border-radius:4px}');
+                parts.push('blockquote .author{color:#8250df}');
+            }
+            parts.push('.print-btn{position:fixed;top:16px;right:16px;padding:8px 14px;border:1px solid #d0d7de;border-radius:6px;background:#fff;color:#24292f;cursor:pointer;font-size:13px}');
+            parts.push('@media print{body{background:#fff;color:#000;max-width:none;padding:0}.print-btn{display:none}.description,.comment{box-shadow:none;border-color:#000;break-inside:avoid;page-break-inside:avoid}blockquote{background:#fff;border-left:2px solid #000}.author,.time,.likes,.meta{color:#000}a{color:#000;text-decoration:none}@page{margin:16mm}}');
             parts.push('</style></head><body>');
+            parts.push("<button class='print-btn' onclick='window.print()'>打印 / Print</button>");
             parts.push(`<h1>${htmlEscape(title)}</h1>`);
             const metaLine = [
                 videoAuthor ? `Channel: ${htmlEscape(videoAuthor)}` : '',
@@ -1053,29 +1197,42 @@ function initCrawler() {
                 parts.push(`<div class='description'>${htmlEscape(videoDescription)}</div>`);
             }
 
-            const renderedReplies = new Set();
-            for (const row of comments) {
-                if (row.type === 'comment') {
-                    parts.push("<div class='comment'>");
-                    parts.push(`<span class='author'>${htmlEscape(row.author)}</span><span class='time'>${htmlEscape(row.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(row.likes)}</span>`);
-                    parts.push(`<div class='content'>${htmlEscape(row.content)}</div>`);
-                    for (const r of byParent[row.id] || []) {
-                        parts.push(`<blockquote><span class='author'>${htmlEscape(r.author)}</span><span class='time'>${htmlEscape(r.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(r.likes)}</span><div class='content'>${htmlEscape(r.content)}</div></blockquote>`);
-                        renderedReplies.add(r.id);
-                    }
-                    parts.push('</div>');
+            const rendered = new Set();
+            function renderReplies(parentId) {
+                const list = byParent[parentId] || [];
+                let html = '';
+                for (const r of list) {
+                    if (rendered.has(r.id)) continue;
+                    rendered.add(r.id);
+                    html += '<blockquote>';
+                    html += `<span class='author'>${htmlEscape(r.author)}</span><span class='time'>${htmlEscape(r.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(r.likes)}</span>`;
+                    html += `<div class='content'>${htmlEscape(r.content)}</div>`;
+                    html += renderReplies(r.id);
+                    html += '</blockquote>';
                 }
+                return html;
             }
 
-            // 兜底：父评论缺失时也把回复输出，避免丢数据
             for (const row of comments) {
-                if (row.type === 'reply' && !renderedReplies.has(row.id)) {
-                    parts.push("<div class='comment'>");
-                    parts.push(`<span class='author'>${htmlEscape(row.author)}</span><span class='time'>${htmlEscape(row.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(row.likes)}</span>`);
-                    parts.push(`<div class='content'>${htmlEscape(row.content)}</div>`);
-                    parts.push(`<div class='meta'>Reply to: ${htmlEscape(row.parent_id || 'unknown')}</div>`);
-                    parts.push('</div>');
-                }
+                if (row.type !== 'comment' || rendered.has(row.id)) continue;
+                rendered.add(row.id);
+                parts.push("<div class='comment'>");
+                parts.push(`<span class='author'>${htmlEscape(row.author)}</span><span class='time'>${htmlEscape(row.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(row.likes)}</span>`);
+                parts.push(`<div class='content'>${htmlEscape(row.content)}</div>`);
+                parts.push(renderReplies(row.id));
+                parts.push('</div>');
+            }
+
+            // 兜底：父评论缺失时也把回复（含其子回复）输出，避免丢数据
+            for (const row of comments) {
+                if (row.type !== 'reply' || rendered.has(row.id)) continue;
+                rendered.add(row.id);
+                parts.push("<div class='comment'>");
+                parts.push(`<span class='author'>${htmlEscape(row.author)}</span><span class='time'>${htmlEscape(row.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(row.likes)}</span>`);
+                parts.push(`<div class='content'>${htmlEscape(row.content)}</div>`);
+                parts.push(renderReplies(row.id));
+                parts.push(`<div class='meta'>Reply to: ${htmlEscape(row.parent_id || 'unknown')}</div>`);
+                parts.push('</div>');
             }
             parts.push('</body></html>');
 
@@ -1124,7 +1281,7 @@ function initCrawler() {
         pauseBtn.textContent = '暂停';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.2');
+        addLog('YouTube 评论下载器 v1.3');
         addLog('开始读取视频信息...');
 
         try {

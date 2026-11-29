@@ -10,7 +10,9 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 - Floating control panel in the lower-right corner of the video page; can be collapsed to a circular button.
 - Live progress, status and log output, with **Pause / Continue** support.
 - Automatic rate limiting (short pauses every 100 comments, longer pause every 1000) to avoid being blocked.
-- Optional "include replies" switch to skip reply threads.
+- Optional "include replies" switch to skip reply threads; nested reply threads are expanded recursively.
+- Export sorting: default API order, oldest/newest first, or most/fewest likes.
+- "黑白打印" (black & white) switch plus print-safe CSS and an in-page Print button for the HTML export.
 - Automatically downloads both files when crawling finishes, is stopped, or hits an error:
   - `*_评论.csv` — UTF-8 with BOM, opens cleanly in Excel / Numbers.
   - `*_评论.html` — self-contained HTML with replies nested under their parent comment, styled like the reference Python script.
@@ -30,9 +32,10 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 
 1. Navigate to a video, e.g. `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
 2. Click the red floating button to expand the panel.
-3. Click **开始下载并导出** ("Start downloading and export").
-4. Optionally use **暂停** / **继续** to pause or resume.
-5. Once finished (or stopped), the CSV and HTML files are downloaded automatically.
+3. Optionally choose whether to include replies, a black & white print style, and a sort order.
+4. Click **开始下载并导出** ("Start downloading and export").
+5. Optionally use **暂停** / **继续** to pause or resume.
+6. Once finished (or stopped), the CSV and HTML files are downloaded automatically. Open the HTML and click **打印 / Print** to print.
 
 The panel stays collapsed by default and only occupies a 48×48 px circle, so watching is unaffected.
 
@@ -44,7 +47,7 @@ The panel stays collapsed by default and only occupies a 48×48 px circle, so wa
 - `父级ID` is empty for top-level comments and holds the parent comment ID for replies.
 - `时间` is an absolute `YYYY-MM-DD HH:mm:ss`. YouTube's comment API only returns relative text (e.g. `2 days ago`), so the extension subtracts that interval from the crawl time; it is an approximation, not a value YouTube itself exposes.
 
-**HTML output:** video title, channel name, exact video publish date/time, video description, link to the original video, total count, and every top-level comment with its replies shown as nested blockquotes. Replies whose parent is missing are still exported in a fallback block. All user-supplied text is HTML-escaped.
+**HTML output:** video title, channel name, exact video publish date/time, video description, link to the original video, total count, and every top-level comment with its replies shown as arbitrarily nested blockquotes. Replies whose parent is missing are still exported in a fallback block. When "黑白打印" is enabled the page is monochrome; the generated file also includes `@media print` rules and a Print button. All user-supplied text is HTML-escaped.
 
 Filenames follow `<video title>_<video id>_<YYMMDD>_评论.{csv,html}` and are sanitized for the filesystem.
 
