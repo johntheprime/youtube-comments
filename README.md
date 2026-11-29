@@ -1,0 +1,71 @@
+# YouTube 评论下载器 (YouTube Comment Downloader)
+
+A small Chrome/Edge Manifest V3 extension that exports all comments and replies from a YouTube video page to **CSV** and a readable **HTML** file. It is completely free and runs locally in your browser.
+
+## Features
+
+- Detects the video ID from the current `https://www.youtube.com/watch?v=<id>` URL.
+- Reads the page's Innertube configuration and comment continuation token, then crawls top-level comments plus their replies.
+- Floating control panel in the lower-right corner of the video page; can be collapsed to a circular button.
+- Live progress, status and log output, with **Pause / Continue** support.
+- Automatic rate limiting (short pauses every 100 comments, longer pause every 1000) to avoid being blocked.
+- Optional "include replies" switch to skip reply threads.
+- Automatically downloads both files when crawling finishes, is stopped, or hits an error:
+  - `*_评论.csv` — UTF-8 with BOM, opens cleanly in Excel / Numbers.
+  - `*_评论.html` — self-contained HTML with replies nested under their parent comment, styled like the reference Python script.
+- The injected UI lives in a **Shadow DOM**, so it does not alter the original YouTube layout or styling.
+
+## Installation
+
+1. Clone or download this repository.
+2. Open `chrome://extensions` (or `edge://extensions`) in your browser.
+3. Enable **Developer mode**.
+4. Click **Load unpacked** and select this project folder.
+5. Open any YouTube video page; the collapsed red button appears in the bottom-right corner.
+
+> The extension uses the same-origin YouTube page request together with your current browser session, so make sure you are signed in if the video requires it.
+
+## Usage
+
+1. Navigate to a video, e.g. `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
+2. Click the red floating button to expand the panel.
+3. Click **开始下载并导出** ("Start downloading and export").
+4. Optionally use **暂停** / **继续** to pause or resume.
+5. Once finished (or stopped), the CSV and HTML files are downloaded automatically.
+
+The panel stays collapsed by default and only occupies a 48×48 px circle, so watching is unaffected.
+
+## Output format
+
+**CSV columns:** `类型, 评论ID, 父级ID, 作者, 内容, 时间, 点赞数`
+
+- `类型` is `comment` for top-level comments and `reply` for replies.
+- `父级ID` is empty for top-level comments and holds the parent comment ID for replies.
+- `时间` is the relative publish time shown by YouTube (e.g. `2 days ago`), because the comment API does not expose an absolute timestamp.
+
+**HTML output:** video title, video ID, link to the original video, total count, and every top-level comment with its replies shown as nested blockquotes. All user-supplied text is HTML-escaped.
+
+Filenames follow `<video title>_<video id>_<YYMMDD>_评论.{csv,html}` and are sanitized for the filesystem.
+
+## Project structure
+
+| File | Purpose |
+| --- | --- |
+| `manifest.json` | Extension configuration (Manifest V3, content script, permissions). |
+| `content.js` | All page logic: UI, Innertube requests, pause/resume, CSV and HTML generation. |
+| `popup.html` / `popup.css` / `popup.js` | Toolbar popup with instructions (popup-only styles are **not** injected into video pages). |
+| `icons/` | Extension icons for 16/48/128 px slots. |
+
+## How it works
+
+1. The content script fetches the current watch page HTML and extracts `ytInitialData`, `INNERTUBE_API_KEY` and `INNERTUBE_CONTEXT`.
+2. It locates the `comment-item-section` continuation token in `ytInitialData`.
+3. It posts each continuation token to `https://www.youtube.com/youtubei/v1/next` and parses `commentThreadRenderer` / `commentRenderer` entries.
+4. Reply threads found in each comment thread are expanded through their own continuation tokens when enabled.
+
+## Notes
+
+- Crawling uses YouTube's public Innertube endpoints with the current page's session. Respect the platform's rate limits and terms of service.
+- Large comment sections can take a while; the built-in pauses are intentional.
+- Comment publish time is relative text provided by YouTube and may be localized by your account settings.
+- No data is uploaded anywhere: everything runs in your browser and is saved to your Downloads folder.

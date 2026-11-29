@@ -1,0 +1,946 @@
+// content.js
+function initCrawler() {
+    // 创建 UI 容器；样式放在 Shadow DOM 中，避免影响 YouTube 原页面
+    const container = document.createElement('div');
+    container.id = 'youtube-comment-downloader';
+    const shadow = container.attachShadow({ mode: 'open' });
+
+    // 添加样式（仅作用于 Shadow DOM 内部）
+    const style = document.createElement('style');
+    style.textContent = `
+        :host {
+            position: fixed;
+            bottom: 20px;
+            right: 45px;
+            z-index: 9999;
+            display: block;
+            background: white;
+            border: 1px solid #e7e7e7;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 0;
+            width: 300px;
+            font-family: 'Microsoft YaHei', sans-serif;
+            overflow: hidden;
+            transition: box-shadow 0.2s ease;
+        }
+        /* 折叠状态：只显示一个圆形logo，不再占据横向空间 */
+        :host(:not(.expanded)) {
+            width: 48px;
+            height: 48px;
+            border: none;
+            border-radius: 50%;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+        }
+        :host(:not(.expanded)):hover {
+            box-shadow: 0 4px 16px rgba(255,0,0,0.45);
+        }
+        :host(:not(.expanded)) .crawler-header {
+            height: 48px;
+            padding: 0;
+            justify-content: center;
+            background: #ff0000;
+            border-bottom: none;
+            border-radius: 50%;
+        }
+        :host(:not(.expanded)) .crawler-title,
+        :host(:not(.expanded)) .crawler-toggle {
+            display: none;
+        }
+        :host(:not(.expanded)) .crawler-logo svg {
+            width: 26px;
+            height: 26px;
+            fill: #fff;
+        }
+        .crawler-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 15px;
+            background: #f5f5f5;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+        .crawler-logo {
+            display: flex;
+            align-items: center;
+        }
+        .crawler-logo svg {
+            width: 20px;
+            height: 20px;
+            fill: #ff0000;
+        }
+        .crawler-title {
+            flex: 1;
+            font-size: 16px;
+            font-weight: bold;
+            color: #ff0000;
+        }
+        .crawler-toggle {
+            font-size: 18px;
+            color: #999;
+            transition: transform 0.3s;
+        }
+        .crawler-body {
+            padding: 15px;
+            display: none;
+        }
+        .crawler-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        .crawler-options {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        .crawler-options label {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+        }
+        .crawler-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .crawler-btn {
+            flex: 1;
+            padding: 8px 0;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .crawler-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .btn-start {
+            background: #ff0000;
+            color: white;
+        }
+        .btn-start:hover:not(:disabled) {
+            background: #cc0000;
+        }
+        .btn-pause {
+            background: #ff0000;
+            color: white;
+        }
+        .btn-pause:hover:not(:disabled) {
+            background: #cc0000;
+        }
+        /* 继续按钮样式 */
+        .btn-continue {
+            background: #f59b15;
+            color: white;
+        }
+        .btn-continue:hover:not(:disabled) {
+            background: #db7611;
+        }
+        .crawler-log {
+            max-height: 150px;
+            overflow-y: auto;
+            font-size: 12px;
+            color: #666;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            padding: 8px;
+            background: #fafafa;
+        }
+        .log-entry {
+            margin-bottom: 4px;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+        .log-time {
+            color: #999;
+            margin-right: 5px;
+        }
+        .log-error {
+            color: #ff4d4f;
+        }
+        .log-warning {
+            color: #faad14;
+        }
+        :host(.expanded) .crawler-toggle {
+            transform: rotate(180deg);
+        }
+        :host(.expanded) .crawler-body {
+            display: block;
+            animation: crawlerFadeIn 0.18s ease;
+        }
+        @keyframes crawlerFadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    `;
+    shadow.appendChild(style);
+
+    // 创建UI容器（内容放在 Shadow DOM 中，不与原页面 DOM/样式互相污染）
+    const template = document.createElement('template');
+    template.innerHTML = `
+        <div class="crawler-header" title="YouTube 评论下载器">
+            <div class="crawler-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M23 12s0-3.9-.5-5.7c-.3-1-1.1-1.8-2.1-2.1C18.6 3.7 12 3.7 12 3.7s-6.6 0-8.4.5c-1 .3-1.8 1.1-2.1 2.1C1 8.1 1 12 1 12s0 3.9.5 5.7c.3 1 1.1 1.8 2.1 2.1 1.8.5 8.4.5 8.4.5s6.6 0 8.4-.5c1-.3 1.8-1.1 2.1-2.1.5-1.8.5-5.7.5-5.7zM9.7 15.5V8.5l5.8 3.5-5.8 3.5z"/></svg>
+            </div>
+            <div class="crawler-title">YouTube 评论下载器</div>
+            <div class="crawler-toggle">▼</div>
+        </div>
+        <div class="crawler-body">
+            <div class="crawler-stats">
+                <span>已下载: <span id="crawled-count">0</span> 条</span>
+                <span>状态: <span id="crawler-status">就绪</span></span>
+            </div>
+            <div class="crawler-options">
+                <label><input type="checkbox" id="include-replies" checked> 包含回复</label>
+            </div>
+            <div class="crawler-buttons">
+                <button class="crawler-btn btn-start" id="start-crawl">开始下载并导出</button>
+                <button class="crawler-btn btn-pause" id="pause-crawl" disabled>暂停</button>
+            </div>
+            <div class="crawler-log" id="crawler-log"></div>
+        </div>
+    `;
+    shadow.appendChild(template.content.cloneNode(true));
+    document.body.appendChild(container);
+
+    // 获取UI元素（从 Shadow DOM 中查找）
+    const header = shadow.querySelector('.crawler-header');
+    const startBtn = shadow.querySelector('#start-crawl');
+    const pauseBtn = shadow.querySelector('#pause-crawl');
+    const includeRepliesBox = shadow.querySelector('#include-replies');
+    const crawledCount = shadow.querySelector('#crawled-count');
+    const crawlerStatus = shadow.querySelector('#crawler-status');
+    const crawlerLog = shadow.querySelector('#crawler-log');
+
+    // 折叠/展开功能
+    let isExpanded = false;
+    function togglePanel() {
+        isExpanded = !isExpanded;
+        if (isExpanded) {
+            container.classList.add('expanded');
+        } else {
+            container.classList.remove('expanded');
+        }
+    }
+    header.addEventListener('click', togglePanel);
+
+    // 状态变量
+    let isCrawling = false;
+    let isPaused = false;
+    let stopRequested = false;
+    let comments = [];
+    let videoId = '';
+    let title = '';
+    let count = 0;
+    let seenIds = new Set();
+    let apiKey = '';
+    let innertubeContext = null;
+
+    const API_URL = 'https://www.youtube.com/youtubei/v1/next';
+
+    // 添加日志
+    function addLog(message, type = 'info') {
+        const now = new Date();
+        const timeStr = now.toTimeString().substring(0, 8);
+        const logEntry = document.createElement('div');
+        logEntry.className = 'log-entry';
+        if (type === 'error') logEntry.classList.add('log-error');
+        if (type === 'warning') logEntry.classList.add('log-warning');
+        logEntry.innerHTML = `<span class="log-time">[${timeStr}]</span> ${htmlEscape(message)}`;
+        crawlerLog.appendChild(logEntry);
+        crawlerLog.scrollTop = crawlerLog.scrollHeight;
+    }
+
+    // 简单睡眠
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // 如果处于暂停，等待恢复
+    async function waitIfPaused() {
+        while (isPaused && !stopRequested) {
+            await sleep(200);
+        }
+    }
+
+    // 带暂停感知的等待
+    async function pauseAwareSleep(ms) {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+            if (stopRequested) break;
+            if (isPaused) await waitIfPaused();
+            await sleep(200);
+        }
+    }
+
+    // 从URL获取视频ID
+    function getVideoId() {
+        try {
+            const url = new URL(window.location.href);
+            if (url.hostname === 'youtu.be') {
+                return url.pathname.split('/').filter(Boolean)[0] || '';
+            }
+            return url.searchParams.get('v') || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function getYYMMDD(date = new Date()) {
+        const year = date.getFullYear().toString().slice(-2);
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const day = date.getDate().toString().padStart(2, '0');
+        return year + month + day;
+    }
+
+    // 从 HTML 中按正则定位 JSON 起始花括号，并做括号配对扫描
+    function extractBalancedJson(text, startBrace) {
+        if (startBrace < 0 || startBrace >= text.length) return null;
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        for (let i = startBrace; i < text.length; i++) {
+            const ch = text[i];
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (ch === '\\') {
+                    escaped = true;
+                } else if (ch === '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (ch === '"') {
+                inString = true;
+            } else if (ch === '{') {
+                depth++;
+            } else if (ch === '}') {
+                depth--;
+                if (depth === 0) return text.slice(startBrace, i + 1);
+            }
+        }
+        return null;
+    }
+
+    function extractJsonByRegex(text, re) {
+        const m = re.exec(text);
+        if (!m) return null;
+        const braceIndex = m.index + m[0].length - 1;
+        return extractBalancedJson(text, braceIndex);
+    }
+
+    function extractStringByRegex(text, re) {
+        const m = re.exec(text);
+        return m ? m[1] : '';
+    }
+
+    function textOf(node) {
+        if (!node) return '';
+        if (typeof node === 'string') return node;
+        if (node.simpleText) return node.simpleText;
+        if (Array.isArray(node.runs)) {
+            return node.runs.map(r => (r && r.text) || '').join('');
+        }
+        return '';
+    }
+
+    function tokenOf(item) {
+        try {
+            return item.continuationItemRenderer
+                .continuationEndpoint.continuationCommand.token || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    // 从 ytInitialData 中查找评论区第一页的续页 token
+    function findCommentToken(data) {
+        let token = '';
+        function walk(obj) {
+            if (!obj || typeof obj !== 'object' || token) return;
+            if (obj.itemSectionRenderer &&
+                obj.itemSectionRenderer.sectionIdentifier === 'comment-item-section') {
+                const contents = obj.itemSectionRenderer.contents || [];
+                for (const c of contents) {
+                    const t = tokenOf(c);
+                    if (t) { token = t; return; }
+                    const ce = c.continuationItemRenderer &&
+                        c.continuationItemRenderer.continuationEndpoint;
+                    if (ce && ce.continuationCommand && ce.continuationCommand.token) {
+                        token = ce.continuationCommand.token;
+                        return;
+                    }
+                }
+            }
+            for (const key in obj) {
+                walk(obj[key]);
+            }
+        }
+        walk(data);
+        return token;
+    }
+
+    // 从 ytInitialData 中读取视频标题与发布日期
+    function findVideoMeta(data) {
+        let meta = { title: '', date: '' };
+        function walk(obj) {
+            if (!obj || typeof obj !== 'object') return;
+            if (obj.videoPrimaryInfoRenderer) {
+                const v = obj.videoPrimaryInfoRenderer;
+                if (!meta.title) meta.title = textOf(v.title);
+                if (!meta.date) meta.date = textOf(v.dateText);
+            }
+            if (obj.videoSecondaryInfoRenderer && !meta.date) {
+                const v = obj.videoSecondaryInfoRenderer;
+                meta.date = textOf(v.dateText);
+            }
+            for (const key in obj) {
+                walk(obj[key]);
+            }
+        }
+        walk(data);
+        return meta;
+    }
+
+    // 拉取当前视频页面并解析 Innertube 配置与初始数据
+    async function loadBootstrap(id) {
+        const url = `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&hl=en`;
+        const resp = await fetch(url, { credentials: 'include' });
+        if (!resp.ok) throw new Error(`读取视频页面失败: ${resp.status}`);
+        const html = await resp.text();
+
+        const dataJson = extractJsonByRegex(html, /(?:var\s+)?(?:window\s*\[\s*["']ytInitialData["']\s*\]|ytInitialData)\s*=\s*\{/);
+        const key = extractStringByRegex(html, /["']INNERTUBE_API_KEY["']\s*:\s*["']([^"']+)["']/);
+        const clientVersion = extractStringByRegex(html, /["']INNERTUBE_CLIENT_VERSION["']\s*:\s*["']([^"']+)["']/);
+        const visitorData = extractStringByRegex(html, /["']VISITOR_DATA["']\s*:\s*["']([^"']+)["']/);
+        const contextJson = extractJsonByRegex(html, /["']INNERTUBE_CONTEXT["']\s*:\s*\{/);
+
+        let data = null;
+        if (dataJson) {
+            try { data = JSON.parse(dataJson); } catch (e) { data = null; }
+        }
+        let context = null;
+        if (contextJson) {
+            try { context = JSON.parse(contextJson); } catch (e) { context = null; }
+        }
+        if (!context) {
+            context = {
+                client: {
+                    clientName: 'WEB',
+                    clientVersion: clientVersion || '2.20240101.00.00',
+                    hl: 'en',
+                    gl: 'US'
+                }
+            };
+        }
+        if (visitorData && context.client) {
+            context.client.visitorData = visitorData;
+        }
+
+        if (!key) throw new Error('未能获取 YouTube API Key');
+        return { data, apiKey: key, context };
+    }
+
+    // 调用 Innertube next 接口获取一页数据
+    async function innertubeNext(token) {
+        const body = {
+            context: innertubeContext,
+            continuation: token
+        };
+        const resp = await fetch(`${API_URL}?key=${encodeURIComponent(apiKey)}&prettyPrint=false`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Youtube-Client-Name': '1',
+                'X-Youtube-Client-Version': (innertubeContext && innertubeContext.client && innertubeContext.client.clientVersion) || ''
+            },
+            body: JSON.stringify(body)
+        });
+        if (!resp.ok) throw new Error(`请求失败: ${resp.status}`);
+        return resp.json();
+    }
+
+    // 从接口响应中收集 comments 条目以及下一页 token
+    function splitItems(resp) {
+        const items = [];
+        const endpoints = resp.onResponseReceivedEndpoints || [];
+        for (const ep of endpoints) {
+            const append = ep.appendContinuationItemsAction && ep.appendContinuationItemsAction.continuationItems;
+            const reload = ep.reloadContinuationItemsCommand && ep.reloadContinuationItemsCommand.continuationItems;
+            if (Array.isArray(append)) items.push(...append);
+            if (Array.isArray(reload)) items.push(...reload);
+        }
+        const cont = resp.continuationContents;
+        if (cont) {
+            const section = cont.commentSectionContinuation || cont.commentRepliesContinuation;
+            if (section && Array.isArray(section.contents)) items.push(...section.contents);
+        }
+        let next = '';
+        for (const item of items) {
+            if (item.continuationItemRenderer) {
+                next = tokenOf(item) || next;
+            }
+        }
+        return { items, next };
+    }
+
+    // 统一 commentRenderer / commentViewModel 的字段
+    function normalizeComment(node, fallbackId) {
+        if (!node) return null;
+        return {
+            id: node.commentId || fallbackId || '',
+            author: textOf(node.authorText),
+            content: textOf(node.contentText),
+            ctime: textOf(node.publishedTimeText),
+            likes: textOf(node.voteCount) || '0'
+        };
+    }
+
+    function extractThreadComment(thread) {
+        if (!thread) return null;
+        if (thread.comment && thread.comment.commentRenderer) {
+            return normalizeComment(thread.comment.commentRenderer);
+        }
+        if (thread.commentViewModel) {
+            const vm = thread.commentViewModel;
+            const inner = vm.comment && vm.comment.commentRenderer ? vm.comment.commentRenderer : vm.comment;
+            return normalizeComment(inner, vm.commentId);
+        }
+        if (thread.commentRenderer) {
+            return normalizeComment(thread.commentRenderer);
+        }
+        return null;
+    }
+
+    // 提取线程内已经内联展示的回复，以及回复续页 token
+    function extractThreadReplies(thread) {
+        const result = { replies: [], replyToken: '' };
+        const replies = thread && thread.replies;
+        if (!replies) return result;
+        const renderer = replies.commentRepliesRenderer || replies;
+        const contents = renderer.contents;
+        if (Array.isArray(contents)) {
+            for (const c of contents) {
+                if (!c) continue;
+                if (c.commentRenderer) {
+                    result.replies.push(normalizeComment(c.commentRenderer));
+                } else if (c.commentViewModel) {
+                    result.replies.push(normalizeComment(c.commentViewModel.comment, c.commentViewModel.commentId));
+                } else if (c.continuationItemRenderer) {
+                    result.replyToken = result.replyToken || tokenOf(c);
+                }
+            }
+        }
+        if (!result.replyToken) {
+            const conts = renderer.continuations;
+            if (Array.isArray(conts)) {
+                for (const c of conts) {
+                    const t = c.nextContinuationData && c.nextContinuationData.continuation;
+                    if (t) { result.replyToken = t; break; }
+                }
+            }
+        }
+        return result;
+    }
+
+    // 追加一条评论/回复（按 commentId 去重）
+    function addComment(node, type, parentId) {
+        if (!node || !node.id) return false;
+        if (seenIds.has(node.id)) return false;
+        seenIds.add(node.id);
+        comments.push({
+            type: type,
+            id: node.id,
+            parent_id: parentId || '',
+            author: node.author || '',
+            content: node.content || '',
+            ctime: node.ctime || '',
+            likes: node.likes || '0'
+        });
+        count++;
+        crawledCount.textContent = count;
+        return true;
+    }
+
+    // 每 100 条随机休息，每 1000 条休息 30 秒（均可被暂停/停止打断）
+    async function rateLimitIfNeeded() {
+        if (count === 0) return;
+        if (count % 1000 === 0) {
+            addLog(`已下载 ${count} 条，暂停30秒...`, 'warning');
+            crawlerStatus.textContent = '暂停中...';
+            await pauseAwareSleep(30000);
+            if (!stopRequested) {
+                crawlerStatus.textContent = '下载中...';
+                addLog('暂停结束，继续下载');
+            }
+        } else if (count % 100 === 0) {
+            const wait = Math.max(Math.floor(Math.random() * 10000), 5000);
+            addLog(`已下载 ${count} 条，暂停${wait}毫秒...`, 'warning');
+            crawlerStatus.textContent = '暂停中...';
+            await pauseAwareSleep(wait);
+            if (!stopRequested) {
+                crawlerStatus.textContent = '下载中...';
+                addLog('暂停结束，继续下载');
+            }
+        }
+    }
+
+    // 下载一个回复续页
+    async function crawlReplies(token, parentId) {
+        let current = token;
+        const usedTokens = new Set();
+        while (current && !stopRequested) {
+            if (usedTokens.has(current)) break;
+            usedTokens.add(current);
+            await waitIfPaused();
+            const resp = await innertubeNext(current);
+            const page = splitItems(resp);
+            for (const item of page.items) {
+                if (stopRequested) break;
+                await waitIfPaused();
+                let node = null;
+                if (item.commentRenderer) {
+                    node = normalizeComment(item.commentRenderer);
+                } else if (item.commentViewModel) {
+                    node = normalizeComment(item.commentViewModel.comment, item.commentViewModel.commentId);
+                }
+                if (node && addComment(node, 'reply', parentId)) {
+                    await rateLimitIfNeeded();
+                }
+            }
+            current = page.next;
+            if (current) await pauseAwareSleep(300);
+        }
+    }
+
+    // 主循环：逐页下载评论及其回复
+    async function crawl(firstToken) {
+        let token = firstToken;
+        const usedTokens = new Set();
+        while (token && !stopRequested) {
+            if (usedTokens.has(token)) break;
+            usedTokens.add(token);
+            await waitIfPaused();
+
+            let resp;
+            try {
+                resp = await innertubeNext(token);
+            } catch (error) {
+                throw new Error(`评论接口出错: ${error.message}`);
+            }
+
+            const page = splitItems(resp);
+            if (page.items.length === 0) {
+                addLog('本页没有返回任何评论数据', 'warning');
+                break;
+            }
+
+            const replyJobs = [];
+            for (const item of page.items) {
+                if (stopRequested) break;
+                await waitIfPaused();
+
+                if (item.commentThreadRenderer) {
+                    const thread = item.commentThreadRenderer;
+                    const top = extractThreadComment(thread);
+                    if (top && addComment(top, 'comment', '')) {
+                        const rs = extractThreadReplies(thread);
+                        for (const r of rs.replies) {
+                            if (addComment(r, 'reply', top.id)) {
+                                await rateLimitIfNeeded();
+                            }
+                        }
+                        if (includeRepliesBox.checked && rs.replyToken) {
+                            replyJobs.push({ token: rs.replyToken, parentId: top.id });
+                        }
+                        await rateLimitIfNeeded();
+                    }
+                } else if (item.commentRenderer) {
+                    const node = normalizeComment(item.commentRenderer);
+                    if (addComment(node, 'comment', '')) await rateLimitIfNeeded();
+                } else if (item.commentViewModel) {
+                    const node = normalizeComment(item.commentViewModel.comment, item.commentViewModel.commentId);
+                    if (addComment(node, 'comment', '')) await rateLimitIfNeeded();
+                }
+            }
+
+            if (includeRepliesBox.checked) {
+                for (const job of replyJobs) {
+                    if (stopRequested) break;
+                    await crawlReplies(job.token, job.parentId);
+                }
+            }
+
+            token = page.next;
+            if (token) {
+                addLog(`已下载 ${count} 条，继续下一页...`);
+                await pauseAwareSleep(600);
+            }
+        }
+    }
+
+    function truncateString(str) {
+        if (str.length > 60) {
+            return str.substring(0, 40) + str.substring(str.length - 20);
+        }
+        return str;
+    }
+
+    // 下载文件名：标题 + 视频ID + 日期，避免标题过长
+    function getFileBase() {
+        const safe = (title || 'YouTube评论').replace(/[\/\\:*?"<>|]/g, '_');
+        return truncateString(`${safe}_${videoId}_${getYYMMDD()}`);
+    }
+
+    // HTML 转义
+    function htmlEscape(text) {
+        if (text === undefined || text === null) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    // 爬取结束后自动下载 CSV 和 HTML
+    function autoDownloadIfAny() {
+        if (comments.length === 0) {
+            addLog('没有评论数据可下载', 'warning');
+            return;
+        }
+        addLog(`正在自动下载 ${comments.length} 条评论...`);
+        downloadCSV();
+        downloadHTML();
+    }
+
+    // 恢复按钮初始状态
+    function resetCrawlButtons() {
+        isCrawling = false;
+        isPaused = false;
+        startBtn.disabled = false;
+        startBtn.textContent = '开始下载并导出';
+        pauseBtn.disabled = true;
+        pauseBtn.textContent = '暂停';
+        pauseBtn.classList.remove('btn-continue');
+        pauseBtn.classList.add('btn-pause');
+    }
+
+    // 生成CSV并下载
+    function downloadCSV() {
+        if (comments.length === 0) {
+            addLog('没有评论数据可下载', 'error');
+            return;
+        }
+
+        addLog('开始生成CSV文件...');
+
+        try {
+            const headers = ['类型', '评论ID', '父级ID', '作者', '内容', '时间', '点赞数'];
+            const BOM = '\uFEFF';
+            let csvContent = BOM + headers.join(',') + '\n';
+
+            comments.forEach((comment) => {
+                const row = [
+                    comment.type || '',
+                    comment.id || '',
+                    comment.parent_id || '',
+                    `"${(comment.author || '').replace(/"/g, '""')}"`,
+                    `"${(comment.content || '').replace(/"/g, '""')}"`,
+                    comment.ctime || '',
+                    comment.likes || 0
+                ];
+                csvContent += row.join(',') + '\n';
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${getFileBase()}_评论.csv`;
+
+            document.body.appendChild(a);
+            a.click();
+
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                addLog(`CSV文件已开始下载: ${a.download}`);
+            }, 100);
+        } catch (error) {
+            addLog(`生成CSV失败: ${error.message}`, 'error');
+        }
+    }
+
+    // 生成HTML并下载：一级评论 + 嵌套在 blockquote 中的回复
+    function downloadHTML() {
+        if (comments.length === 0) {
+            addLog('没有评论数据可下载', 'error');
+            return;
+        }
+
+        addLog('开始生成HTML文件...');
+
+        try {
+            const byParent = {};
+            for (const row of comments) {
+                if (row.type === 'reply') {
+                    if (!byParent[row.parent_id]) byParent[row.parent_id] = [];
+                    byParent[row.parent_id].push(row);
+                }
+            }
+
+            const parts = [];
+            parts.push(`<!DOCTYPE html><html><head><meta charset='utf-8'><title>${htmlEscape(title || 'Comments')}</title>`);
+            parts.push('<style>');
+            parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
+            parts.push('h1{font-size:22px;margin-bottom:4px}');
+            parts.push('.meta{color:#57606a;font-size:13px;margin-bottom:24px}');
+            parts.push('.comment{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}');
+            parts.push('.author{font-weight:600;color:#0969da}');
+            parts.push('.time{color:#57606a;font-size:12px;margin-left:8px}');
+            parts.push('.likes{color:#57606a;font-size:12px;margin-left:8px}');
+            parts.push('.content{margin:8px 0;white-space:pre-wrap;line-height:1.6}');
+            parts.push('blockquote{background:#f6f8fa;border-left:3px solid #d0d7de;margin:8px 0;padding:8px 12px;border-radius:4px}');
+            parts.push('blockquote .author{color:#8250df}');
+            parts.push('</style></head><body>');
+            parts.push(`<h1>${htmlEscape(title)}</h1>`);
+            parts.push(`<div class='meta'>Video ID: ${htmlEscape(videoId)} &middot; <a href='https://www.youtube.com/watch?v=${htmlEscape(videoId)}'>Original video</a> &middot; Total comments+replies: ${comments.length}</div>`);
+
+            for (const row of comments) {
+                if (row.type === 'comment') {
+                    parts.push("<div class='comment'>");
+                    parts.push(`<span class='author'>${htmlEscape(row.author)}</span><span class='time'>${htmlEscape(row.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(row.likes)}</span>`);
+                    parts.push(`<div class='content'>${htmlEscape(row.content)}</div>`);
+                    for (const r of byParent[row.id] || []) {
+                        parts.push(`<blockquote><span class='author'>${htmlEscape(r.author)}</span><span class='time'>${htmlEscape(r.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(r.likes)}</span><div class='content'>${htmlEscape(r.content)}</div></blockquote>`);
+                    }
+                    parts.push('</div>');
+                }
+            }
+            parts.push('</body></html>');
+
+            const blob = new Blob([parts.join('\n')], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${getFileBase()}_评论.html`;
+
+            document.body.appendChild(a);
+            a.click();
+
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                addLog(`HTML文件已开始下载: ${a.download}`);
+            }, 100);
+        } catch (error) {
+            addLog(`生成HTML失败: ${error.message}`, 'error');
+        }
+    }
+
+    // 开始下载按钮事件
+    startBtn.addEventListener('click', async () => {
+        if (isCrawling) return;
+
+        isCrawling = true;
+        stopRequested = false;
+        isPaused = false;
+        startBtn.disabled = true;
+        startBtn.textContent = '下载中...';
+        pauseBtn.disabled = false;
+        crawlerStatus.textContent = '下载中...';
+        crawledCount.textContent = '0';
+        comments = [];
+        count = 0;
+        seenIds = new Set();
+        apiKey = '';
+        innertubeContext = null;
+
+        pauseBtn.classList.remove('btn-continue');
+        pauseBtn.classList.add('btn-pause');
+        pauseBtn.textContent = '暂停';
+
+        crawlerLog.innerHTML = '';
+        addLog('YouTube 评论下载器 v1.0');
+        addLog('开始读取视频信息...');
+
+        try {
+            const pageId = getVideoId();
+            if (!pageId) throw new Error('无法获取视频ID，请打开一个 YouTube 视频页面');
+            videoId = pageId;
+
+            const boot = await loadBootstrap(videoId);
+            apiKey = boot.apiKey;
+            innertubeContext = boot.context;
+
+            const meta = boot.data ? findVideoMeta(boot.data) : { title: '', date: '' };
+            title = (meta.title || document.title.replace(/\s*-\s*YouTube\s*$/, '')).trim() || `YouTube视频_${videoId}`;
+            addLog(`视频标题: ${title}`);
+            addLog(`视频ID: ${videoId}`);
+            if (meta.date) addLog(`发布日期: ${meta.date}`);
+
+            const firstToken = boot.data ? findCommentToken(boot.data) : '';
+            if (!firstToken) throw new Error('未找到评论区，可能该视频已关闭评论');
+
+            crawlerStatus.textContent = '下载中...';
+            await crawl(firstToken);
+        } catch (error) {
+            crawlerStatus.textContent = '错误';
+            resetCrawlButtons();
+            addLog(`初始化失败: ${error.message}`, 'error');
+            autoDownloadIfAny();
+            return;
+        }
+
+        if (stopRequested) {
+            crawlerStatus.textContent = '已停止';
+            resetCrawlButtons();
+            addLog('下载已停止');
+            autoDownloadIfAny();
+            return;
+        }
+
+        crawlerStatus.textContent = '完成';
+        resetCrawlButtons();
+        addLog(`评论下载完成！总共 ${count} 条！`);
+        autoDownloadIfAny();
+    });
+
+    // 暂停/继续按钮事件
+    pauseBtn.addEventListener('click', () => {
+        if (!isCrawling) return;
+        if (!isPaused) {
+            isPaused = true;
+            pauseBtn.textContent = '继续';
+            pauseBtn.classList.remove('btn-pause');
+            pauseBtn.classList.add('btn-continue');
+            crawlerStatus.textContent = '已暂停';
+            addLog('下载已暂停');
+        } else {
+            isPaused = false;
+            pauseBtn.textContent = '暂停';
+            pauseBtn.classList.remove('btn-continue');
+            pauseBtn.classList.add('btn-pause');
+            crawlerStatus.textContent = '下载中...';
+            addLog('继续下载...');
+        }
+    });
+}
+
+try {
+    initCrawler();
+} catch (e) {
+    // 防止内容脚本异常影响原页面正常运行
+    console.error('[YouTube 评论下载器] 初始化失败:', e);
+}
