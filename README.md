@@ -30,6 +30,20 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 
 > The extension uses same-origin YouTube requests together with your current browser session, so make sure you are signed in if the video requires it.
 
+### Prebuilt releases
+
+Every tagged release (and manual workflow run) publishes:
+
+- `youtube-comments-<version>.zip` — extract it and use **Load unpacked** (the most reliable install path).
+- `youtube-comments-<version>.crx` — CRX3 signed with the project's release key.
+- `SHA256SUMS.txt` — checksums for both artifacts.
+
+Chrome may refuse off-store CRX installs on Windows/macOS; the ZIP plus **Load unpacked** always works. On Chromium/Linux, or with an enterprise policy that allows off-store extensions, drag the CRX into `chrome://extensions` with Developer mode enabled.
+
+### Releasing a new version
+
+Bump `version` in `manifest.json`, commit, then push a tag such as `v1.6.1` (or run the **Build and release CRX** workflow manually). The workflow requires the `CRX_PRIVATE_KEY` repository secret containing the PEM private key that signs the CRX. Keep that key stable: the extension ID is derived from it.
+
 ## Usage
 
 1. Navigate to a video, for example `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.

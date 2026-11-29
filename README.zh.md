@@ -30,6 +30,20 @@
 
 > 扩展通过当前浏览器的 YouTube 会话发送同源请求；如果视频需要登录，请确保已登录。
 
+### 预构建版本
+
+每次打标签（或手动运行工作流）都会发布：
+
+- `youtube-comments-<version>.zip` — 解压后使用 **加载已解压的扩展程序**（最可靠的安装方式）。
+- `youtube-comments-<version>.crx` — 使用项目发布密钥签名的 CRX3 文件。
+- `SHA256SUMS.txt` — 两个产物的校验和。
+
+Windows/macOS 上的 Chrome 可能拒绝非商店 CRX；此时请使用 ZIP 加 **加载已解压的扩展程序**。在 Chromium/Linux，或企业策略允许非商店扩展时，可在开发者模式下把 CRX 拖入 `chrome://extensions`。
+
+### 发布新版本
+
+修改 `manifest.json` 中的 `version`，提交后推送形如 `v1.6.1` 的标签（或手动运行 **Build and release CRX** 工作流）。工作流需要仓库密钥 `CRX_PRIVATE_KEY`，内容为用于签名 CRX 的 PEM 私钥。请保持该密钥稳定：扩展 ID 由它派生。
+
 ## 使用
 
 1. 打开视频页面，例如 `https://www.youtube.com/watch?v=dQw4w9WgXcQ`。

@@ -1,0 +1,77 @@
+name: Build and release CRX
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve version and release tag
+        id: meta
+        run: |
+          version="$(node -p "require('./manifest.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v$version-build.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stage extension files
+        run: |
+          mkdir -p dist/extension
+          cp manifest.json content.js popup.html popup.css popup.js dist/extension/
+          cp -R icons dist/extension/
+
+      - name: Pack signed CRX and ZIP
+        env:
+          CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if [ -z "$CRX_PRIVATE_KEY" ]; then
+            echo "::error::Repository secret CRX_PRIVATE_KEY is not set (PEM private key used to sign the CRX)."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/crx-key.pem"
+          printf '%s\n' "$CRX_PRIVATE_KEY" > "$key"
+          npx --yes crx3@2.0.0 \
+            -p "$key" \
+            -o "dist/youtube-comments-$VERSION.crx" \
+            -z "dist/youtube-comments-$VERSION.zip" \
+            -- dist/extension
+          rm -f "$key"
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum *.crx *.zip > SHA256SUMS.txt
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: YouTube Comments Downloader ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ github.ref_type != 'tag' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.crx
+            dist/*.zip
+            dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
