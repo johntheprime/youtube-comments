@@ -5,6 +5,7 @@ A small Chrome/Edge Manifest V3 extension that exports all comments and replies 
 ## Features
 
 - Detects the video ID from the current `https://www.youtube.com/watch?v=<id>` URL.
+- Exports the video channel, exact publish date/time and description into the HTML header.
 - Reads the page's Innertube configuration and comment continuation token, then crawls top-level comments plus their replies.
 - Floating control panel in the lower-right corner of the video page; can be collapsed to a circular button.
 - Live progress, status and log output, with **Pause / Continue** support.
@@ -41,9 +42,9 @@ The panel stays collapsed by default and only occupies a 48×48 px circle, so wa
 
 - `类型` is `comment` for top-level comments and `reply` for replies.
 - `父级ID` is empty for top-level comments and holds the parent comment ID for replies.
-- `时间` is the relative publish time shown by YouTube (e.g. `2 days ago`), because the comment API does not expose an absolute timestamp.
+- `时间` is an absolute `YYYY-MM-DD HH:mm:ss`. YouTube's comment API only returns relative text (e.g. `2 days ago`), so the extension subtracts that interval from the crawl time; it is an approximation, not a value YouTube itself exposes.
 
-**HTML output:** video title, video ID, link to the original video, total count, and every top-level comment with its replies shown as nested blockquotes. All user-supplied text is HTML-escaped.
+**HTML output:** video title, channel name, exact video publish date/time, video description, link to the original video, total count, and every top-level comment with its replies shown as nested blockquotes. Replies whose parent is missing are still exported in a fallback block. All user-supplied text is HTML-escaped.
 
 Filenames follow `<video title>_<video id>_<YYMMDD>_评论.{csv,html}` and are sanitized for the filesystem.
 
@@ -68,5 +69,5 @@ Filenames follow `<video title>_<video id>_<YYMMDD>_评论.{csv,html}` and are s
 
 - Crawling uses YouTube's public Innertube endpoints with the current page's session. Respect the platform's rate limits and terms of service.
 - Large comment sections can take a while; the built-in pauses are intentional.
-- Comment publish time is relative text provided by YouTube and may be localized by your account settings.
+- Comment publish time comes from YouTube as relative text and may be localized by your account settings. The extension converts English/Chinese relative times to absolute dates using the crawl time; video publish time is exact (`publishDate` from `ytInitialPlayerResponse`).
 - No data is uploaded anywhere: everything runs in your browser and is saved to your Downloads folder.

@@ -239,6 +239,9 @@ function initCrawler() {
     let comments = [];
     let videoId = '';
     let title = '';
+    let videoAuthor = '';
+    let videoDate = '';
+    let videoDescription = '';
     let count = 0;
     let seenIds = new Set();
     let apiKey = '';
@@ -299,6 +302,71 @@ function initCrawler() {
         const month = (date.getMonth() + 1).toString().padStart(2, '0');
         const day = date.getDate().toString().padStart(2, '0');
         return year + month + day;
+    }
+
+    // 统一格式化为 YYYY-MM-DD HH:mm:ss
+    function formatDateTime(date) {
+        if (!(date instanceof Date) || isNaN(date.getTime())) return '';
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        const hours = String(date.getHours()).padStart(2, '0');
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        const seconds = String(date.getSeconds()).padStart(2, '0');
+        return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+    }
+
+    // 把视频的精确发布时间（ISO 字符串）转成本地时间文本
+    function formatPublishedDate(value) {
+        if (!value) return '';
+        const s = String(value).trim();
+        const date = new Date(s);
+        if (!isNaN(date.getTime()) && /^\d{4}-\d{2}-\d{2}T/.test(s)) {
+            return formatDateTime(date);
+        }
+        return s;
+    }
+
+    // YouTube 评论接口只返回相对时间（如 "2 days ago"），按抓取时刻换算成绝对时间。
+    // 支持英文与中文，单位按自然日历回退；无法识别时保留原文。
+    function relativeToAbsolute(text) {
+        if (!text) return '';
+        const s = String(text).trim();
+        if (/^(just now|刚刚)$/i.test(s)) return formatDateTime(new Date());
+
+        let amount = null;
+        let unit = '';
+        let m = s.match(/(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago/i);
+        if (m) {
+            amount = parseInt(m[1], 10);
+            unit = m[2].toLowerCase();
+        } else {
+            m = s.match(/(\d+)\s*(秒|分钟|小时|天|周|個?月|个月|年)\s*前/);
+            if (m) {
+                amount = parseInt(m[1], 10);
+                const cn = m[2];
+                unit = cn === '秒' ? 'second' :
+                    cn === '分钟' ? 'minute' :
+                        cn === '小时' ? 'hour' :
+                            cn === '天' ? 'day' :
+                                cn === '周' ? 'week' :
+                                    cn === '年' ? 'year' : 'month';
+            }
+        }
+        if (amount === null || isNaN(amount)) return s;
+
+        const d = new Date();
+        switch (unit) {
+            case 'second': d.setSeconds(d.getSeconds() - amount); break;
+            case 'minute': d.setMinutes(d.getMinutes() - amount); break;
+            case 'hour': d.setHours(d.getHours() - amount); break;
+            case 'day': d.setDate(d.getDate() - amount); break;
+            case 'week': d.setDate(d.getDate() - amount * 7); break;
+            case 'month': d.setMonth(d.getMonth() - amount); break;
+            case 'year': d.setFullYear(d.getFullYear() - amount); break;
+            default: return s;
+        }
+        return formatDateTime(d);
     }
 
     // 从 HTML 中按正则定位 JSON 起始花括号，并做括号配对扫描
@@ -394,8 +462,15 @@ function initCrawler() {
                     : deepText(props.publishedTime),
                 likes: deepText(toolbar.likeCountNotliked) || '0'
             };
-            if (entry.id) map.set(entry.id, entry);
-            if (m.entityKey) map.set(m.entityKey, entry);
+            const keys = [m.entityKey, payload.key, entry.id];
+            for (const k of keys) {
+                if (!k) continue;
+                map.set(k, entry);
+                try {
+                    const decoded = decodeURIComponent(k);
+                    if (decoded !== k) map.set(decoded, entry);
+                } catch (e) { /* 非法转义时忽略 */ }
+            }
         }
         return map;
     }
@@ -408,8 +483,17 @@ function initCrawler() {
         }
         const id = vm.commentId || '';
         const key = vm.commentKey || '';
-        const entity = (key && entities && entities.get(key)) ||
-            (id && entities && entities.get(id)) || null;
+        let entity = null;
+        if (entities) {
+            const keys = [key, id];
+            if (key) {
+                try { keys.push(decodeURIComponent(key)); } catch (e) { /* ignore */ }
+            }
+            for (const k of keys) {
+                if (!k) continue;
+                if (entities.has(k)) { entity = entities.get(k); break; }
+            }
+        }
 
         const inlineAuthor = deepText(vm.author && vm.author.displayName);
         const inlineContent = deepText(vm.content);
@@ -417,7 +501,7 @@ function initCrawler() {
         const inlineLikes = deepText(vm.toolbar && vm.toolbar.likeCountNotliked);
 
         return {
-            id: id || (entity && entity.id) || '',
+            id: id || (entity && entity.id) || key || '',
             author: inlineAuthor || (entity && entity.author) || '',
             content: inlineContent || (entity && entity.content) || '',
             ctime: inlineTime || (entity && entity.ctime) || '',
@@ -426,12 +510,34 @@ function initCrawler() {
     }
 
     function tokenOf(item) {
-        try {
-            return item.continuationItemRenderer
-                .continuationEndpoint.continuationCommand.token || '';
-        } catch (e) {
-            return '';
+        if (!item || !item.continuationItemRenderer) return '';
+        const cir = item.continuationItemRenderer;
+        const ce = cir.continuationEndpoint;
+        if (ce && ce.continuationCommand && ce.continuationCommand.token) {
+            return ce.continuationCommand.token;
         }
+        const btn = cir.button && cir.button.buttonRenderer && cir.button.buttonRenderer.command;
+        if (btn && btn.continuationCommand && btn.continuationCommand.token) {
+            return btn.continuationCommand.token;
+        }
+        return '';
+    }
+
+    // 在对象子树中递归查找任意 continuationCommand.token（回复 token 结构多变时兜底）
+    function findContinuationTokenDeep(obj) {
+        let token = '';
+        (function walk(node) {
+            if (!node || typeof node !== 'object' || token) return;
+            if (node.continuationCommand && node.continuationCommand.token) {
+                token = node.continuationCommand.token;
+                return;
+            }
+            for (const key in node) {
+                walk(node[key]);
+                if (token) return;
+            }
+        })(obj);
+        return token;
     }
 
     // 从 ytInitialData 中查找评论区第一页的续页 token
@@ -461,9 +567,18 @@ function initCrawler() {
         return token;
     }
 
-    // 从 ytInitialData 中读取视频标题与发布日期
-    function findVideoMeta(data) {
-        let meta = { title: '', date: '' };
+    // 读取视频标题、作者、精确发布时间与简介
+    function findVideoMeta(data, player) {
+        const meta = { title: '', author: '', date: '', description: '' };
+        const vd = (player && player.videoDetails) || {};
+        const micro = (player && player.microformat && player.microformat.playerMicroformatRenderer) || {};
+        if (vd.title) meta.title = vd.title;
+        if (vd.author) meta.author = vd.author;
+        if (micro.ownerChannelName) meta.author = meta.author || micro.ownerChannelName;
+        if (micro.publishDate) meta.date = micro.publishDate;
+        else if (micro.uploadDate) meta.date = micro.uploadDate;
+        if (vd.shortDescription) meta.description = vd.shortDescription;
+
         function walk(obj) {
             if (!obj || typeof obj !== 'object') return;
             if (obj.videoPrimaryInfoRenderer) {
@@ -471,9 +586,19 @@ function initCrawler() {
                 if (!meta.title) meta.title = textOf(v.title);
                 if (!meta.date) meta.date = textOf(v.dateText);
             }
-            if (obj.videoSecondaryInfoRenderer && !meta.date) {
+            if (obj.videoSecondaryInfoRenderer) {
                 const v = obj.videoSecondaryInfoRenderer;
-                meta.date = textOf(v.dateText);
+                if (!meta.author && v.owner && v.owner.videoOwnerRenderer) {
+                    meta.author = textOf(v.owner.videoOwnerRenderer.title);
+                }
+                if (!meta.description) {
+                    if (v.attributedDescription && v.attributedDescription.content) {
+                        meta.description = v.attributedDescription.content;
+                    } else if (v.description) {
+                        meta.description = textOf(v.description);
+                    }
+                }
+                if (!meta.date) meta.date = textOf(v.dateText);
             }
             for (const key in obj) {
                 walk(obj[key]);
@@ -491,6 +616,7 @@ function initCrawler() {
         const html = await resp.text();
 
         const dataJson = extractJsonByRegex(html, /(?:var\s+)?(?:window\s*\[\s*["']ytInitialData["']\s*\]|ytInitialData)\s*=\s*\{/);
+        const playerJson = extractJsonByRegex(html, /(?:var\s+)?(?:window\s*\[\s*["']ytInitialPlayerResponse["']\s*\]|ytInitialPlayerResponse)\s*=\s*\{/);
         const key = extractStringByRegex(html, /["']INNERTUBE_API_KEY["']\s*:\s*["']([^"']+)["']/);
         const clientVersion = extractStringByRegex(html, /["']INNERTUBE_CLIENT_VERSION["']\s*:\s*["']([^"']+)["']/);
         const visitorData = extractStringByRegex(html, /["']VISITOR_DATA["']\s*:\s*["']([^"']+)["']/);
@@ -499,6 +625,10 @@ function initCrawler() {
         let data = null;
         if (dataJson) {
             try { data = JSON.parse(dataJson); } catch (e) { data = null; }
+        }
+        let player = null;
+        if (playerJson) {
+            try { player = JSON.parse(playerJson); } catch (e) { player = null; }
         }
         let context = null;
         if (contextJson) {
@@ -519,7 +649,7 @@ function initCrawler() {
         }
 
         if (!key) throw new Error('未能获取 YouTube API Key');
-        return { data, apiKey: key, context };
+        return { data, player, apiKey: key, context };
     }
 
     // 调用 Innertube next 接口获取一页数据
@@ -555,11 +685,18 @@ function initCrawler() {
             if (Array.isArray(reload)) items.push(...reload);
         }
         const cont = resp.continuationContents;
+        let contNext = '';
         if (cont) {
-            const section = cont.commentSectionContinuation || cont.commentRepliesContinuation;
+            const section = cont.commentSectionContinuation || cont.commentRepliesContinuation || cont.itemSectionContinuation;
             if (section && Array.isArray(section.contents)) items.push(...section.contents);
+            if (section && Array.isArray(section.continuations)) {
+                for (const c of section.continuations) {
+                    const t = c && c.nextContinuationData && c.nextContinuationData.continuation;
+                    if (t) { contNext = t; break; }
+                }
+            }
         }
-        let next = '';
+        let next = contNext;
         for (const item of items) {
             if (item.continuationItemRenderer) {
                 next = tokenOf(item) || next;
@@ -628,28 +765,32 @@ function initCrawler() {
                 }
             }
         }
+        // 结构变动兜底：在回复子树中递归寻找 continuation token
+        if (!result.replyToken) {
+            result.replyToken = findContinuationTokenDeep(renderer) || '';
+        }
         return result;
     }
 
-    // 追加一条评论/回复（按 commentId 去重）
+    // 追加一条评论/回复（按 commentId 去重），返回最终使用的 ID（失败返回 ''）
     function addComment(node, type, parentId) {
-        if (!node) return false;
-        if (!node.id && !node.content && !node.author) return false;
-        const dedupeKey = node.id || `auto:${parentId || ''}:${node.author || ''}:${(node.content || '').slice(0, 40)}`;
-        if (seenIds.has(dedupeKey)) return false;
-        seenIds.add(dedupeKey);
+        if (!node) return '';
+        if (!node.id && !node.content && !node.author) return '';
+        const finalId = node.id || `auto:${parentId || ''}:${node.author || ''}:${(node.content || '').slice(0, 40)}`;
+        if (seenIds.has(finalId)) return '';
+        seenIds.add(finalId);
         comments.push({
             type: type,
-            id: node.id,
+            id: finalId,
             parent_id: parentId || '',
             author: node.author || '',
             content: node.content || '',
-            ctime: node.ctime || '',
+            ctime: relativeToAbsolute(node.ctime),
             likes: node.likes || '0'
         });
         count++;
         crawledCount.textContent = count;
-        return true;
+        return finalId;
     }
 
     // 每 100 条随机休息，每 1000 条休息 30 秒（均可被暂停/停止打断）
@@ -737,15 +878,16 @@ function initCrawler() {
                 if (item.commentThreadRenderer) {
                     const thread = item.commentThreadRenderer;
                     const top = extractThreadComment(thread, entities);
-                    if (top && addComment(top, 'comment', '')) {
+                    const topId = top ? addComment(top, 'comment', '') : '';
+                    if (topId) {
                         const rs = extractThreadReplies(thread, entities);
                         for (const r of rs.replies) {
-                            if (addComment(r, 'reply', top.id)) {
+                            if (addComment(r, 'reply', topId)) {
                                 await rateLimitIfNeeded();
                             }
                         }
                         if (includeRepliesBox.checked && rs.replyToken) {
-                            replyJobs.push({ token: rs.replyToken, parentId: top.id });
+                            replyJobs.push({ token: rs.replyToken, parentId: topId });
                         }
                         await rateLimitIfNeeded();
                     }
@@ -890,6 +1032,7 @@ function initCrawler() {
             parts.push("body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f8fa;color:#24292f}");
             parts.push('h1{font-size:22px;margin-bottom:4px}');
             parts.push('.meta{color:#57606a;font-size:13px;margin-bottom:24px}');
+            parts.push('.description{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:0 0 24px;white-space:pre-wrap;line-height:1.6;color:#24292f}');
             parts.push('.comment{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}');
             parts.push('.author{font-weight:600;color:#0969da}');
             parts.push('.time{color:#57606a;font-size:12px;margin-left:8px}');
@@ -899,8 +1042,18 @@ function initCrawler() {
             parts.push('blockquote .author{color:#8250df}');
             parts.push('</style></head><body>');
             parts.push(`<h1>${htmlEscape(title)}</h1>`);
-            parts.push(`<div class='meta'>Video ID: ${htmlEscape(videoId)} &middot; <a href='https://www.youtube.com/watch?v=${htmlEscape(videoId)}'>Original video</a> &middot; Total comments+replies: ${comments.length}</div>`);
+            const metaLine = [
+                videoAuthor ? `Channel: ${htmlEscape(videoAuthor)}` : '',
+                videoDate ? `Published: ${htmlEscape(formatPublishedDate(videoDate))}` : '',
+                `<a href='https://www.youtube.com/watch?v=${htmlEscape(videoId)}'>Original video</a>`,
+                `Total comments+replies: ${comments.length}`
+            ].filter(Boolean).join(' &middot; ');
+            parts.push(`<div class='meta'>${metaLine}</div>`);
+            if (videoDescription) {
+                parts.push(`<div class='description'>${htmlEscape(videoDescription)}</div>`);
+            }
 
+            const renderedReplies = new Set();
             for (const row of comments) {
                 if (row.type === 'comment') {
                     parts.push("<div class='comment'>");
@@ -908,7 +1061,19 @@ function initCrawler() {
                     parts.push(`<div class='content'>${htmlEscape(row.content)}</div>`);
                     for (const r of byParent[row.id] || []) {
                         parts.push(`<blockquote><span class='author'>${htmlEscape(r.author)}</span><span class='time'>${htmlEscape(r.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(r.likes)}</span><div class='content'>${htmlEscape(r.content)}</div></blockquote>`);
+                        renderedReplies.add(r.id);
                     }
+                    parts.push('</div>');
+                }
+            }
+
+            // 兜底：父评论缺失时也把回复输出，避免丢数据
+            for (const row of comments) {
+                if (row.type === 'reply' && !renderedReplies.has(row.id)) {
+                    parts.push("<div class='comment'>");
+                    parts.push(`<span class='author'>${htmlEscape(row.author)}</span><span class='time'>${htmlEscape(row.ctime)}</span><span class='likes'>&#128077; ${htmlEscape(row.likes)}</span>`);
+                    parts.push(`<div class='content'>${htmlEscape(row.content)}</div>`);
+                    parts.push(`<div class='meta'>Reply to: ${htmlEscape(row.parent_id || 'unknown')}</div>`);
                     parts.push('</div>');
                 }
             }
@@ -950,13 +1115,16 @@ function initCrawler() {
         seenIds = new Set();
         apiKey = '';
         innertubeContext = null;
+        videoAuthor = '';
+        videoDate = '';
+        videoDescription = '';
 
         pauseBtn.classList.remove('btn-continue');
         pauseBtn.classList.add('btn-pause');
         pauseBtn.textContent = '暂停';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube 评论下载器 v1.0');
+        addLog('YouTube 评论下载器 v1.2');
         addLog('开始读取视频信息...');
 
         try {
@@ -968,11 +1136,16 @@ function initCrawler() {
             apiKey = boot.apiKey;
             innertubeContext = boot.context;
 
-            const meta = boot.data ? findVideoMeta(boot.data) : { title: '', date: '' };
+            const meta = findVideoMeta(boot.data, boot.player);
             title = (meta.title || document.title.replace(/\s*-\s*YouTube\s*$/, '')).trim() || `YouTube视频_${videoId}`;
+            videoAuthor = meta.author || '';
+            videoDate = meta.date || '';
+            videoDescription = meta.description || '';
             addLog(`视频标题: ${title}`);
             addLog(`视频ID: ${videoId}`);
-            if (meta.date) addLog(`发布日期: ${meta.date}`);
+            if (videoAuthor) addLog(`频道: ${videoAuthor}`);
+            if (videoDate) addLog(`发布日期: ${formatPublishedDate(videoDate)}`);
+            if (videoDescription) addLog('已读取视频简介');
 
             const firstToken = boot.data ? findCommentToken(boot.data) : '';
             if (!firstToken) throw new Error('未找到评论区，可能该视频已关闭评论');
