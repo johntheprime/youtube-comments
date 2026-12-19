@@ -1401,7 +1401,13 @@ function initCrawler() {
         pauseBtn.textContent = 'Pause';
 
         crawlerLog.innerHTML = '';
-        addLog('YouTube Comments Downloader v1.6.0');
+        let version = 'unknown';
+        try {
+            version = chrome.runtime.getManifest().version;
+        } catch (e) {
+            // Fallback for non-extension contexts
+        }
+        addLog(`YouTube Comments Downloader v${version}`);
         addLog('Reading video information...');
 
         try {
