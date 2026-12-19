@@ -81,6 +81,7 @@ Downloaded filenames include the video title, video ID and date, plus a localize
 | `manifest.json` | Extension configuration (Manifest V3, content script, permissions). |
 | `content.js` | All page logic: UI, Innertube requests, pause/resume, sorting, CSV and HTML generation. |
 | `popup.html` / `popup.css` / `popup.js` | Toolbar popup with instructions (popup-only styles are **not** injected into video pages). |
+| `AGENTS.md` | Contributor and agent guidelines for versioning, documentation, and commits. |
 | `icons/` | Extension icons for 16/48/128 px slots. |
 | `FEATURES.md` / `FEATURES.zh.md` | Full English/Chinese feature specification. |
 | `README.zh.md` | Chinese version of this README. |

@@ -2,6 +2,18 @@
 
 This document consolidates every requirement implemented in this project. It is the English source of truth; the Chinese counterpart lives in `FEATURES.zh.md`.
 
+## Contents
+
+1. [Overview](#1-overview)
+2. [Authors](#2-authors)
+3. [Core capabilities](#3-core-capabilities)
+4. [Output formats](#4-output-formats)
+5. [Ordering](#5-ordering)
+6. [Control panel](#6-control-panel)
+7. [Reliability and safety](#7-reliability-and-safety)
+8. [Known limitations](#8-known-limitations)
+9. [Acceptance checklist](#9-acceptance-checklist)
+
 ## 1. Overview
 
 A Chrome/Edge Manifest V3 extension that exports comments and replies from a YouTube watch page into a CSV file and a self-contained HTML report. Everything runs locally in the browser, using the logged-in YouTube session.
@@ -13,13 +25,13 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 
 ## 3. Core capabilities
 
-### 2.1 Video detection
+### 3.1 Video detection
 
 - Detect the video ID from `https://www.youtube.com/watch?v=<id>`.
 - Work on videos opened directly or through YouTube's SPA navigation (the URL is re-read on every start).
 - If the page is not a watch page or has comments disabled, report a clear error instead of producing an empty file.
 
-### 2.2 Comment crawling
+### 3.2 Comment crawling
 
 - Read `ytInitialData`, `INNERTUBE_API_KEY`, `INNERTUBE_CONTEXT` and `INNERTUBE_CLIENT_VERSION` from the watch page.
 - Locate the `comment-item-section` continuation token.
@@ -30,14 +42,14 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
   - Entity lookups by `entityKey`, `payload.key`, `commentId`, and URL-decoded variants.
 - Follow continuation tokens found in `continuationEndpoint`, `button.buttonRenderer.command`, legacy `continuations`, and `continuationContents`.
 
-### 2.3 Total count and complete ordering
+### 3.3 Total count and complete ordering
 
 - Parse the page-reported total from `commentsHeaderRenderer.countText` or `commentsEntryPointHeaderRenderer.commentCount` (supports `1,234`, `1.2K`, and ten-thousand/hundred-million suffixes).
 - Show progress as downloaded / reported total in the panel.
 - Read the sort menu (`sortMenu.sortFilterSubMenuRenderer.subMenuItems`) and automatically continue with the "Newest first" token, because "Top comments" ordering may omit comments.
 - Log a warning when the exported count is lower than the reported total, naming possible causes.
 
-### 2.4 Nested replies
+### 3.4 Nested replies
 
 - Expand replies for every top-level comment when "include replies" is enabled.
 - Recurse through reply-level `commentThreadRenderer` items so replies to replies are downloaded at any practical depth.
@@ -46,20 +58,20 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 - Render the resulting parent/child hierarchy in HTML with nested blockquotes.
 - Replies whose parent is missing are still exported in a fallback block instead of being dropped.
 
-### 2.5 Author, content and time
+### 3.5 Author, content and time
 
 - Author display name, comment text and like text are taken from the joined entity payload with inline fallbacks.
 - Comment time is converted from YouTube's relative text (for example "2 days ago" or the Chinese equivalent) into `YYYY-MM-DD HH:mm:ss` using the crawl time as reference.
 - Comment timestamps are therefore approximate: YouTube's public comment API does not expose absolute comment timestamps.
 - Video publish time is exact and comes from `publishDate` in `ytInitialPlayerResponse`.
 
-### 2.6 Video metadata and description
+### 3.6 Video metadata and description
 
 - Export the video title, channel name, exact publish date/time and video description.
 - Description is taken from `videoDetails.shortDescription`, falling back to `attributedDescription` or the legacy description renderer.
 - The HTML report shows the description directly below the title.
 
-### 2.7 Snapshot timestamp
+### 3.7 Snapshot timestamp
 
 - Record the moment the crawl starts.
 - Include it in the CSV as a dedicated snapshot-time column on every row.
@@ -68,7 +80,7 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 
 ## 4. Output formats
 
-### 3.1 CSV
+### 4.1 CSV
 
 - UTF-8 with BOM so Excel and Numbers open it correctly.
 - One row per top-level comment or reply.
@@ -76,7 +88,7 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 - Header labels are localized in Chinese; the values for `type` are `comment` and `reply`.
 - Content and author fields are quoted with embedded quotes escaped.
 
-### 3.2 HTML
+### 4.2 HTML
 
 - Self-contained single file: no external CSS, JS or images required.
 - Header contains title, channel, exact publish time, snapshot time, original video link and total row count.
@@ -84,10 +96,10 @@ A Chrome/Edge Manifest V3 extension that exports comments and replies from a You
 - Top-level comments are cards; replies are nested blockquotes at arbitrary depth.
 - All user-supplied text is HTML-escaped.
 - A floating Print button calls `window.print()` and is hidden while printing.
-- Always includes `@media print` rules: white background, black text, no shadows, `break-inside: avoid` for cards, and `@page` margins.
-- Optional black-and-white mode applies only in print, so the on-screen reading style stays unchanged and colored.
+- Always includes `@media print` rules: white background, hidden Print button, `break-inside: avoid` for cards, and `@page` margins.
+- Optional black-and-white mode switches printed text and borders to black and removes shadows only when printing; the on-screen reading style stays colored.
 
-### 3.3 Filenames
+### 4.3 Filenames
 
 - Filenames include the video title, video ID and date.
 - Unsafe filesystem characters are replaced.
@@ -127,7 +139,7 @@ Sorting preserves the hierarchy: top-level comments and each reply group are sor
 - Comment timestamps are approximations derived from relative text; exact comment timestamps are not available from YouTube's public comment API.
 - YouTube may cap top-level "top comments" pagination on large videos.
 - If YouTube returns reply threads without any continuation token, those replies cannot be fetched.
-- The UI copy is currently Chinese; the CSV headers are Chinese.
+- The extension UI is in English by default; CSV headers and the comment filename suffix remain Chinese.
 
 ## 9. Acceptance checklist
 
@@ -141,4 +153,5 @@ Sorting preserves the hierarchy: top-level comments and each reply group are sor
 - [x] Sort exports by time or likes.
 - [x] Produce print-friendly and black-and-white HTML.
 - [x] Pause, resume and rate-limit during crawling.
-- [x] Keep the extension UI isolated with Shadow DOM.
+- [x] Keep the extension UI isolated with Shadow DOM and its backgrounds opaque.
+- [x] Read the displayed extension version from `manifest.json` at runtime.
