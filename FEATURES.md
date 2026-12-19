@@ -108,6 +108,7 @@ Sorting preserves the hierarchy: top-level comments and each reply group are sor
 ## 6. Control panel
 
 - Shadow-DOM panel fixed to the lower-right corner; does not affect YouTube styles.
+- Opaque solid backgrounds on the panel, header, body and toolbar popup, so page elements never show through behind the UI.
 - Collapsed 48x48 circular button by default; expands on click.
 - Live downloaded count, status and timestamped log.
 - `Start & Export` button, `Pause` / `Continue` button, `Include replies` checkbox, `Black & white` checkbox and sort selector.

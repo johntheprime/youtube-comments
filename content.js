@@ -14,7 +14,8 @@ function initCrawler() {
             right: 45px;
             z-index: 9999;
             display: block;
-            background: white;
+            background: #ffffff !important;
+            background-color: #ffffff !important;
             border: 1px solid #e7e7e7;
             border-radius: 8px;
             box-shadow: 0 2px 10px rgba(0,0,0,0.1);
@@ -59,6 +60,7 @@ function initCrawler() {
             gap: 8px;
             padding: 10px 15px;
             background: #f5f5f5;
+            background-color: #f5f5f5;
             cursor: pointer;
             border-bottom: 1px solid #eee;
         }
@@ -85,6 +87,7 @@ function initCrawler() {
         .crawler-body {
             padding: 15px;
             display: none;
+            background: #ffffff;
         }
         .crawler-stats {
             display: flex;
