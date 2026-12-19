@@ -16,5 +16,7 @@
 
 ## Commits
 
+- Commit every change; do not leave finished work uncommitted.
+- Make exactly one focused commit per topic, feature, or fix. Split unrelated changes into separate commits.
 - Keep commits focused and describe both the implementation and any documentation/version updates.
 - Do not add co-author trailers unless explicitly requested.
