@@ -82,7 +82,7 @@ Windows/macOS 上的 Chrome 可能拒绝非商店 CRX；此时请使用 ZIP 加 
 | `content.js` | 页面逻辑：界面、Innertube 请求、暂停/继续、排序、CSV 与 HTML 生成。 |
 | `popup.html` / `popup.css` / `popup.js` | 工具栏弹窗说明（弹窗样式**不会**注入视频页面）。 |
 | `AGENTS.md` | 版本管理、文档与提交规范（面向贡献者与代理）。 |
-| `.opencode/skills/youtube-comments-ui/SKILL.md` | 面板与弹窗的可复用 UI 设计与交互技能文档。 |
+| `skills/youtube-comments-ui/SKILL.md` | 与工具无关的面板与弹窗 UI 设计及交互技能文档。 |
 | `icons/` | 16/48/128 像素扩展图标。 |
 | `FEATURES.md` / `FEATURES.zh.md` | 完整的中英文功能说明文档。 |
 | `README.zh.md` | 本中文 README。 |
